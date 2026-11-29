@@ -16,7 +16,7 @@ const GUFA_NS = 'gufa-code'
 const G = {}
 G.NS = GUFA_NS
 /** 客户端构建标记（排查页面是否加载了新代码时看标题栏） */
-G.BUILD = '1.3.230'
+G.BUILD = '1.3.231'
 G.PANEL_ID = 'gufa-code'
 /** 从哪个工作区点进来的（工作区菜单/节点按钮写入，App 启动时消费）。 */
 G.pendingEntryWorkspace = null
@@ -13618,6 +13618,16 @@ G.GufaApp = function GufaApp(props) {
   const [workspaceSessions, setWorkspaceSessions] = useState({ status: 'idle', sessions: [], groups: [], sessionIds: [], archivedSessionIds: [] })
   const [workspaceIndex, setWorkspaceIndex] = useState([])
   const [recentCurrentIds, setRecentCurrentIds] = useState([])
+  const [bootStage, setBootStage] = useState('idle')
+  useLayoutEffect(() => {
+    /* App 挂载是新实例：先清掉上一实例的 boot 完成标记，避免 open-with 看到陈旧 true */
+    G.ideBootDone = false
+  }, [])
+  useEffect(() => {
+    if (bootStage === 'done') G.ideBootDone = true
+    else if (bootStage === 'loading') G.ideBootDone = false
+    return () => { if (bootStage === 'done') G.ideBootDone = false }
+  }, [bootStage])
   /* 会话运行状态（与经典侧边栏同源：uiSession.sessionStatus，含 running/pendingInteraction/completionUnread） */
   const [sessionStatuses, setSessionStatuses] = useState(() => new Map())
   const [sessionStatusReady, setSessionStatusReady] = useState(false)
@@ -13691,7 +13701,7 @@ G.GufaApp = function GufaApp(props) {
     if (bootedRef.current) return
     bootedRef.current = true
     let cancelled = false
-    G.ideBootDone = false
+    setBootStage('idle')
     void (async () => {
       /* 从工作区菜单点进来的：跳过「恢复上次项目」，直接按入口工作区打开 */
       /* 系统「打开方式」：优先直接打开文件所在目录，绝不先恢复上次项目，避免随后覆盖 */
@@ -13764,11 +13774,11 @@ G.GufaApp = function GufaApp(props) {
         }
       }
     })().catch(() => {}).finally(() => {
-      G.ideBootDone = true
+      if (!cancelled) setBootStage('done')
     })
     return () => {
       cancelled = true
-      G.ideBootDone = false
+      setBootStage('idle')
     }
   }, [sessionCwd, applyProject])
 
