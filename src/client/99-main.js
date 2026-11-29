@@ -246,7 +246,16 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
     try { void G.api('dev.log', { message }).catch(() => {}) } catch { /* ignore */ }
   }
   const sleep = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms) })
-  const ideReady = () => typeof G.ideOpenPaths === 'function' && G.ideBootDone === true
+  const ideReady = () => {
+    try {
+      return G.mode.get() === true
+        && G.ideBootDone === true
+        && typeof G.ideOpenPaths === 'function'
+        && document.querySelector('.gufa-overlay-root') !== null
+    } catch {
+      return false
+    }
+  }
   const waitIdeReady = async (maxAttempts = 100) => {
     for (let attempt = 0; attempt < maxAttempts && stopped !== true; attempt += 1) {
       if (ideReady()) return true
@@ -256,6 +265,7 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
   }
   const openEntries = async (entries) => {
     if (!ideReady()) {
+      log(`open-with enter ide mode=${G.mode.get() === true} hook=${typeof G.ideOpenPaths === 'function'} boot=${G.ideBootDone === true}`)
       try {
         G.pendingOpenEntries = entries
         G.pendingSessionEntry = false
@@ -263,7 +273,7 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
       } catch {
         return false
       }
-      /* 必须等 App 初始 boot（恢复上次项目/会话）完成，否则旧项目会覆盖刚打开的工作区 */
+      /* 必须等 IDE 覆盖层真正挂载 + App 初始 boot 完成，否则旧项目会覆盖刚打开的工作区 */
       if (!(await waitIdeReady())) return false
     }
     const result = await G.ideOpenPaths(entries)
