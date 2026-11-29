@@ -16,7 +16,7 @@ const GUFA_NS = 'gufa-code'
 const G = {}
 G.NS = GUFA_NS
 /** 客户端构建标记（排查页面是否加载了新代码时看标题栏） */
-G.BUILD = '1.3.226'
+G.BUILD = '1.3.227'
 G.PANEL_ID = 'gufa-code'
 /** 从哪个工作区点进来的（工作区菜单/节点按钮写入，App 启动时消费）。 */
 G.pendingEntryWorkspace = null
@@ -13974,7 +13974,7 @@ G.GufaApp = function GufaApp(props) {
       const list = Array.isArray(entries)
         ? entries.filter((entry) => entry !== null && typeof entry === 'object' && typeof entry.path === 'string' && entry.path !== '')
         : []
-      if (list.length === 0) return
+      if (list.length === 0) return false
       const first = list[0]
       const targetDir = first.kind === 'dir' ? first.path : dirOf(first.path)
       const targetRoot = normalize(targetDir)
@@ -13985,7 +13985,7 @@ G.GufaApp = function GufaApp(props) {
           await sleep(500)
         } catch (error) {
           console.error('[gufa-code] 打开文件所在工作区失败', error)
-          return
+          return false
         }
       }
       const root = normalize(projectRef.current?.root ?? targetRoot)
@@ -13997,6 +13997,7 @@ G.GufaApp = function GufaApp(props) {
         if (index === 0) await openFileAtRef.current(rel, 1, 1)
         else await openFileRef.current(rel)
       }
+      return true
     }
     G.ideOpenPaths = handler
     return () => {
@@ -17343,13 +17344,15 @@ G.GufaHeaderEntry = function GufaHeaderEntry() {
   )
 }
 
-/** 文件关联打开：轮询 Host 的 pending 请求，自动进入 IDE / 在当前 IDE 打开文件。 */
+/** 文件关联打开：轮询 Host 的 pending 请求，客户端处理成功后才 ack 删除。 */
 G.installOpenWithHandler = function installOpenWithHandler() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return () => {}
   let skip = false
   try {
     skip = typeof G.isFloatMode === 'function' && G.isFloatMode() === true
     if (!skip && /[?&]gufa-instance=1/.test(String(location.search || ''))) skip = true
+    /* 更新/欢迎等页面不处理文件打开请求，避免抢在主窗口前把 pending 消费掉 */
+    if (!skip && /welcome|update/i.test(String(location.href || ''))) skip = true
   } catch {
     skip = false
   }
@@ -17357,33 +17360,63 @@ G.installOpenWithHandler = function installOpenWithHandler() {
   let stopped = false
   let busy = false
   let timer = 0
+  let lastToken = ''
+  let retryAt = 0
+  let logs = 20
+  const log = (message) => {
+    if (logs <= 0) return
+    logs -= 1
+    try { void G.api('dev.log', { message }).catch(() => {}) } catch { /* ignore */ }
+  }
   const sleep = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms) })
+  const mainWindowReady = () => {
+    try {
+      if (G.ctx === null || G.ctx === undefined || typeof G.ctx.get !== 'function') return false
+      return G.ctx.get('layout') !== undefined && G.ctx.get('layout') !== null
+    } catch {
+      return false
+    }
+  }
   const openEntries = async (entries) => {
     if (typeof G.ideOpenPaths === 'function') {
-      await G.ideOpenPaths(entries)
-      return
+      const result = await G.ideOpenPaths(entries)
+      return result !== false
     }
     try {
       G.pendingSessionEntry = false
       G.enterGufa()
     } catch {
-      /* ignore */
+      return false
     }
     for (let attempt = 0; attempt < 80 && stopped !== true; attempt += 1) {
       if (typeof G.ideOpenPaths === 'function') {
-        await G.ideOpenPaths(entries)
-        return
+        const result = await G.ideOpenPaths(entries)
+        return result !== false
       }
       await sleep(250)
     }
+    return false
   }
   const tick = async () => {
     if (stopped || busy) return
+    if (!mainWindowReady()) return
     busy = true
     try {
       const value = await G.api('open.pending', {})
       const entries = value !== null && value !== undefined && Array.isArray(value.entries) ? value.entries : []
-      if (entries.length > 0) await openEntries(entries)
+      const token = value !== null && value !== undefined && typeof value.token === 'string' ? value.token : ''
+      if (entries.length === 0 || token === '') return
+      if (token === lastToken || Date.now() < retryAt) return
+      log(`open-with pending token=${token} entries=${entries.length}`)
+      const ok = await openEntries(entries)
+      if (ok) {
+        lastToken = token
+        await G.api('open.ack', { token }).catch(() => {})
+        log(`open-with ack token=${token}`)
+      } else {
+        retryAt = Date.now() + 3000
+        log(`open-with retry token=${token}`)
+      }
     } catch {
       /* Host 未升级/不支持时静默 */
     } finally {
@@ -17392,7 +17425,7 @@ G.installOpenWithHandler = function installOpenWithHandler() {
   }
   void G.api('open.ensure', {}).catch(() => {})
   timer = window.setInterval(() => { void tick() }, 1500)
-  window.setTimeout(() => { void tick() }, 300)
+  window.setTimeout(() => { void tick() }, 600)
   return () => {
     stopped = true
     if (timer !== 0) window.clearInterval(timer)

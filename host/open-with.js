@@ -16,6 +16,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { ApiError, badRequest } from './context.js'
+import { debugLog } from './dev.js'
 
 const run = promisify(execFile)
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -176,37 +177,57 @@ async function ensureMacOpener() {
   return installPromise
 }
 
-/** 读取并清空 pending 打开请求（原子改名后读取，避免和打开器写入竞争）。 */
-async function consumePending() {
-  if (!(await exists(PENDING_FILE))) return []
-  const tmp = `${PENDING_FILE}.${process.pid}.${Date.now()}.reading`
-  try {
-    await rename(PENDING_FILE, tmp)
-  } catch {
-    return []
+/** 读取 pending 打开请求；不删除，等客户端处理成功后 open.ack 再删（避免启动竞态丢请求）。 */
+async function readPending() {
+  if (!(await exists(PENDING_FILE))) return { token: '', entries: [] }
+  const info = await stat(PENDING_FILE).catch(() => null)
+  if (info === null) return { token: '', entries: [] }
+  /* 超过 2 分钟的旧请求直接过期，避免反复打开很久以前误触的文件 */
+  if (Date.now() - info.mtimeMs > 120000) {
+    await rm(PENDING_FILE, { force: true }).catch(() => {})
+    return { token: '', entries: [] }
   }
+  const token = `${Math.round(info.mtimeMs)}:${info.size}`
   let text = ''
   try {
-    text = await readFile(tmp, 'utf8')
+    text = await readFile(PENDING_FILE, 'utf8')
   } catch {
     text = ''
-  } finally {
-    await rm(tmp, { force: true }).catch(() => {})
   }
   const paths = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '' && isAbsolute(line))
   const entries = []
   for (const path of paths.slice(0, 20)) {
-    const info = await stat(path).catch(() => null)
-    if (info === null) continue
-    entries.push({ path, kind: info.isDirectory() ? 'dir' : 'file' })
+    const detail = await stat(path).catch(() => null)
+    if (detail === null) continue
+    entries.push({ path, kind: detail.isDirectory() ? 'dir' : 'file' })
   }
-  return entries
+  return { token, entries }
+}
+
+/** 客户端处理成功后确认该请求，Host 才删除 pending 文件。 */
+async function ackPending(token) {
+  const info = await stat(PENDING_FILE).catch(() => null)
+  if (info === null) return { ok: false, reason: 'missing' }
+  const current = `${Math.round(info.mtimeMs)}:${info.size}`
+  if (typeof token === 'string' && token !== '' && token !== current) return { ok: false, reason: 'stale' }
+  await rm(PENDING_FILE, { force: true }).catch(() => {})
+  return { ok: true }
 }
 
 export function register(router) {
   router.method('open.pending', async () => {
-    if (process.platform !== 'darwin') return { supported: false, entries: [] }
-    return { supported: true, entries: await consumePending() }
+    if (process.platform !== 'darwin') return { supported: false, token: '', entries: [] }
+    const pending = await readPending()
+    if (pending.entries.length > 0) {
+      try { debugLog(`open-pending entries=${pending.entries.length} token=${pending.token} paths=${pending.entries.map((entry) => entry.path).join('|')}`) } catch { /* ignore */ }
+    }
+    return { supported: true, ...pending }
+  })
+  router.method('open.ack', async (body) => {
+    if (process.platform !== 'darwin') return { ok: false }
+    const result = await ackPending(typeof body?.token === 'string' ? body.token : '')
+    try { debugLog(`open-ack token=${String(body?.token ?? '')} ok=${result.ok === true} reason=${result.reason ?? ''}`) } catch { /* ignore */ }
+    return result
   })
   router.method('open.ensure', async () => {
     if (process.platform !== 'darwin') return { supported: false, installed: false, reason: '目前仅支持 macOS' }

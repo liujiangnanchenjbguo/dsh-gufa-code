@@ -741,7 +741,7 @@ G.GufaApp = function GufaApp(props) {
       const list = Array.isArray(entries)
         ? entries.filter((entry) => entry !== null && typeof entry === 'object' && typeof entry.path === 'string' && entry.path !== '')
         : []
-      if (list.length === 0) return
+      if (list.length === 0) return false
       const first = list[0]
       const targetDir = first.kind === 'dir' ? first.path : dirOf(first.path)
       const targetRoot = normalize(targetDir)
@@ -752,7 +752,7 @@ G.GufaApp = function GufaApp(props) {
           await sleep(500)
         } catch (error) {
           console.error('[gufa-code] 打开文件所在工作区失败', error)
-          return
+          return false
         }
       }
       const root = normalize(projectRef.current?.root ?? targetRoot)
@@ -764,6 +764,7 @@ G.GufaApp = function GufaApp(props) {
         if (index === 0) await openFileAtRef.current(rel, 1, 1)
         else await openFileRef.current(rel)
       }
+      return true
     }
     G.ideOpenPaths = handler
     return () => {
