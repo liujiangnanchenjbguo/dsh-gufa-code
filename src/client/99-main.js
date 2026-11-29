@@ -246,25 +246,28 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
     try { void G.api('dev.log', { message }).catch(() => {}) } catch { /* ignore */ }
   }
   const sleep = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms) })
-  const openEntries = async (entries) => {
-    if (typeof G.ideOpenPaths === 'function') {
-      const result = await G.ideOpenPaths(entries)
-      return result !== false
-    }
-    try {
-      G.pendingSessionEntry = false
-      G.enterGufa()
-    } catch {
-      return false
-    }
-    for (let attempt = 0; attempt < 80 && stopped !== true; attempt += 1) {
-      if (typeof G.ideOpenPaths === 'function') {
-        const result = await G.ideOpenPaths(entries)
-        return result !== false
-      }
-      await sleep(250)
+  const ideReady = () => typeof G.ideOpenPaths === 'function' && G.ideBootDone === true
+  const waitIdeReady = async (maxAttempts = 100) => {
+    for (let attempt = 0; attempt < maxAttempts && stopped !== true; attempt += 1) {
+      if (ideReady()) return true
+      await sleep(200)
     }
     return false
+  }
+  const openEntries = async (entries) => {
+    if (!ideReady()) {
+      try {
+        G.pendingOpenEntries = entries
+        G.pendingSessionEntry = false
+        G.enterGufa()
+      } catch {
+        return false
+      }
+      /* 必须等 App 初始 boot（恢复上次项目/会话）完成，否则旧项目会覆盖刚打开的工作区 */
+      if (!(await waitIdeReady())) return false
+    }
+    const result = await G.ideOpenPaths(entries)
+    return result !== false
   }
   const handlePending = async (event) => {
     if (stopped || busy) return

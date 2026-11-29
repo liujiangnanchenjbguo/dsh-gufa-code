@@ -16,7 +16,7 @@ const GUFA_NS = 'gufa-code'
 const G = {}
 G.NS = GUFA_NS
 /** 客户端构建标记（排查页面是否加载了新代码时看标题栏） */
-G.BUILD = '1.3.228'
+G.BUILD = '1.3.229'
 G.PANEL_ID = 'gufa-code'
 /** 从哪个工作区点进来的（工作区菜单/节点按钮写入，App 启动时消费）。 */
 G.pendingEntryWorkspace = null
@@ -24,6 +24,10 @@ G.pendingEntryWorkspace = null
 G.pendingSessionEntry = false
 /** 由 App 暴露给文件打开器使用的编辑器入口（打开指定绝对路径文件）。 */
 G.ideOpenPaths = null
+/** 系统「打开方式」请求的目标条目：App boot 时优先打开该工作区，避免先恢复旧项目再被覆盖。 */
+G.pendingOpenEntries = null
+/** App 初始 boot（恢复项目/会话）是否完成；open-with 必须等它结束再切目标工作区。 */
+G.ideBootDone = false
 G.ctx = null
 G.h = h
 G.React = React
@@ -13687,8 +13691,29 @@ G.GufaApp = function GufaApp(props) {
     if (bootedRef.current) return
     bootedRef.current = true
     let cancelled = false
+    G.ideBootDone = false
     void (async () => {
       /* 从工作区菜单点进来的：跳过「恢复上次项目」，直接按入口工作区打开 */
+      /* 系统「打开方式」：优先直接打开文件所在目录，绝不先恢复上次项目，避免随后覆盖 */
+      const pendingOpenEntries = Array.isArray(G.pendingOpenEntries) ? G.pendingOpenEntries : null
+      if (pendingOpenEntries !== null && pendingOpenEntries.length > 0) {
+        const firstOpen = pendingOpenEntries.find((entry) => entry !== null && typeof entry === 'object' && typeof entry.path === 'string' && entry.path !== '')
+        if (firstOpen !== undefined) {
+          const openPath = String(firstOpen.path)
+          const normalizedOpen = openPath.replace(/\\/g, '/')
+          const openDir = firstOpen.kind === 'dir'
+            ? openPath
+            : (normalizedOpen.lastIndexOf('/') > 0 ? openPath.slice(0, normalizedOpen.lastIndexOf('/')) : openPath)
+          try {
+            const value = await G.api('project.open', { path: openDir })
+            if (!cancelled) applyProject(value)
+            void G.api('dev.log', { message: `open-with boot workspace=${value.root}` }).catch(() => {})
+            return
+          } catch (error) {
+            if (!cancelled) setBootError(G.errorText(error))
+          }
+        }
+      }
       const preferSessionWorkspace = G.pendingSessionEntry === true
       if (preferSessionWorkspace) G.pendingSessionEntry = false
       const pendingEntry = G.pendingEntryWorkspace
@@ -13738,9 +13763,12 @@ G.GufaApp = function GufaApp(props) {
           if (!cancelled) setBootError(G.errorText(error))
         }
       }
-    })()
+    })().catch(() => {}).finally(() => {
+      G.ideBootDone = true
+    })
     return () => {
       cancelled = true
+      G.ideBootDone = false
     }
   }, [sessionCwd, applyProject])
 
@@ -13982,13 +14010,22 @@ G.GufaApp = function GufaApp(props) {
         try {
           const value = await G.api('project.open', { path: targetDir })
           applyProjectRef.current(value)
-          await sleep(500)
+          /* 等 React 把项目状态提交；如果 boot 恢复旧项目还在覆盖，继续等目标根稳定 */
+          for (let attempt = 0; attempt < 10; attempt += 1) {
+            await sleep(150)
+            if (normalize(projectRef.current?.root) === targetRoot) break
+          }
+          if (normalize(projectRef.current?.root) !== targetRoot) {
+            console.error('[gufa-code] 目标工作区未稳定', targetRoot, projectRef.current?.root)
+            return false
+          }
         } catch (error) {
           console.error('[gufa-code] 打开文件所在工作区失败', error)
           return false
         }
       }
       const root = normalize(projectRef.current?.root ?? targetRoot)
+      void G.api('dev.log', { message: `open-with apply dir=${targetDir} root=${root}` }).catch(() => {})
       const files = list.filter((entry) => entry.kind !== 'dir')
       for (let index = 0; index < files.length; index += 1) {
         const absolute = normalize(files[index].path)
@@ -13997,6 +14034,7 @@ G.GufaApp = function GufaApp(props) {
         if (index === 0) await openFileAtRef.current(rel, 1, 1)
         else await openFileRef.current(rel)
       }
+      G.pendingOpenEntries = null
       return true
     }
     G.ideOpenPaths = handler
@@ -17369,25 +17407,28 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
     try { void G.api('dev.log', { message }).catch(() => {}) } catch { /* ignore */ }
   }
   const sleep = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms) })
-  const openEntries = async (entries) => {
-    if (typeof G.ideOpenPaths === 'function') {
-      const result = await G.ideOpenPaths(entries)
-      return result !== false
-    }
-    try {
-      G.pendingSessionEntry = false
-      G.enterGufa()
-    } catch {
-      return false
-    }
-    for (let attempt = 0; attempt < 80 && stopped !== true; attempt += 1) {
-      if (typeof G.ideOpenPaths === 'function') {
-        const result = await G.ideOpenPaths(entries)
-        return result !== false
-      }
-      await sleep(250)
+  const ideReady = () => typeof G.ideOpenPaths === 'function' && G.ideBootDone === true
+  const waitIdeReady = async (maxAttempts = 100) => {
+    for (let attempt = 0; attempt < maxAttempts && stopped !== true; attempt += 1) {
+      if (ideReady()) return true
+      await sleep(200)
     }
     return false
+  }
+  const openEntries = async (entries) => {
+    if (!ideReady()) {
+      try {
+        G.pendingOpenEntries = entries
+        G.pendingSessionEntry = false
+        G.enterGufa()
+      } catch {
+        return false
+      }
+      /* 必须等 App 初始 boot（恢复上次项目/会话）完成，否则旧项目会覆盖刚打开的工作区 */
+      if (!(await waitIdeReady())) return false
+    }
+    const result = await G.ideOpenPaths(entries)
+    return result !== false
   }
   const handlePending = async (event) => {
     if (stopped || busy) return

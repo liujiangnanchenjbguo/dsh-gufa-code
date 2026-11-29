@@ -16,6 +16,10 @@ G.pendingEntryWorkspace = null
 G.pendingSessionEntry = false
 /** 由 App 暴露给文件打开器使用的编辑器入口（打开指定绝对路径文件）。 */
 G.ideOpenPaths = null
+/** 系统「打开方式」请求的目标条目：App boot 时优先打开该工作区，避免先恢复旧项目再被覆盖。 */
+G.pendingOpenEntries = null
+/** App 初始 boot（恢复项目/会话）是否完成；open-with 必须等它结束再切目标工作区。 */
+G.ideBootDone = false
 G.ctx = null
 G.h = h
 G.React = React
