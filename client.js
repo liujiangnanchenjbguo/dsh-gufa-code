@@ -16,12 +16,14 @@ const GUFA_NS = 'gufa-code'
 const G = {}
 G.NS = GUFA_NS
 /** 客户端构建标记（排查页面是否加载了新代码时看标题栏） */
-G.BUILD = '1.3.225'
+G.BUILD = '1.3.226'
 G.PANEL_ID = 'gufa-code'
 /** 从哪个工作区点进来的（工作区菜单/节点按钮写入，App 启动时消费）。 */
 G.pendingEntryWorkspace = null
 /** 经典模式悬浮入口：优先打开当前聊天所在工作区（而不是上次保存的项目）。 */
 G.pendingSessionEntry = false
+/** 由 App 暴露给文件打开器使用的编辑器入口（打开指定绝对路径文件）。 */
+G.ideOpenPaths = null
 G.ctx = null
 G.h = h
 G.React = React
@@ -13951,6 +13953,58 @@ G.GufaApp = function GufaApp(props) {
     pendingOpenAtRef.current = target
   }, [openFile])
 
+  /* 系统文件「打开方式」：暴露入口给 99-main 的 pending 轮询（打开指定绝对路径文件）。 */
+  const projectRef = useRef(project)
+  projectRef.current = project
+  const applyProjectRef = useRef(applyProject)
+  applyProjectRef.current = applyProject
+  const openFileAtRef = useRef(openFileAt)
+  openFileAtRef.current = openFileAt
+  const openFileRef = useRef(openFile)
+  openFileRef.current = openFile
+  useEffect(() => {
+    const sleep = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms) })
+    const normalize = (value) => String(value ?? '').replace(/\\/g, '/').replace(/\/+$/, '')
+    const dirOf = (value) => {
+      const normalized = String(value ?? '').replace(/\\/g, '/')
+      const index = normalized.lastIndexOf('/')
+      return index > 0 ? String(value).slice(0, value.length - (normalized.length - index)) : value
+    }
+    const handler = async (entries) => {
+      const list = Array.isArray(entries)
+        ? entries.filter((entry) => entry !== null && typeof entry === 'object' && typeof entry.path === 'string' && entry.path !== '')
+        : []
+      if (list.length === 0) return
+      const first = list[0]
+      const targetDir = first.kind === 'dir' ? first.path : dirOf(first.path)
+      const targetRoot = normalize(targetDir)
+      if (normalize(projectRef.current?.root) !== targetRoot) {
+        try {
+          const value = await G.api('project.open', { path: targetDir })
+          applyProjectRef.current(value)
+          await sleep(500)
+        } catch (error) {
+          console.error('[gufa-code] 打开文件所在工作区失败', error)
+          return
+        }
+      }
+      const root = normalize(projectRef.current?.root ?? targetRoot)
+      const files = list.filter((entry) => entry.kind !== 'dir')
+      for (let index = 0; index < files.length; index += 1) {
+        const absolute = normalize(files[index].path)
+        const rel = absolute.startsWith(`${root}/`) ? absolute.slice(root.length + 1) : absolute.split('/').pop()
+        if (typeof rel !== 'string' || rel === '' || rel.includes('..')) continue
+        if (index === 0) await openFileAtRef.current(rel, 1, 1)
+        else await openFileRef.current(rel)
+      }
+    }
+    G.ideOpenPaths = handler
+    return () => {
+      if (G.ideOpenPaths === handler) G.ideOpenPaths = null
+    }
+  }, [])
+
+
   /* 未打开文件跳转：activePath 切到目标文件后（子组件编辑器 effect 已先行）再发 reveal */
   useEffect(() => {
     const pending = pendingOpenAtRef.current
@@ -17289,6 +17343,63 @@ G.GufaHeaderEntry = function GufaHeaderEntry() {
   )
 }
 
+/** 文件关联打开：轮询 Host 的 pending 请求，自动进入 IDE / 在当前 IDE 打开文件。 */
+G.installOpenWithHandler = function installOpenWithHandler() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {}
+  let skip = false
+  try {
+    skip = typeof G.isFloatMode === 'function' && G.isFloatMode() === true
+    if (!skip && /[?&]gufa-instance=1/.test(String(location.search || ''))) skip = true
+  } catch {
+    skip = false
+  }
+  if (skip) return () => {}
+  let stopped = false
+  let busy = false
+  let timer = 0
+  const sleep = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms) })
+  const openEntries = async (entries) => {
+    if (typeof G.ideOpenPaths === 'function') {
+      await G.ideOpenPaths(entries)
+      return
+    }
+    try {
+      G.pendingSessionEntry = false
+      G.enterGufa()
+    } catch {
+      /* ignore */
+    }
+    for (let attempt = 0; attempt < 80 && stopped !== true; attempt += 1) {
+      if (typeof G.ideOpenPaths === 'function') {
+        await G.ideOpenPaths(entries)
+        return
+      }
+      await sleep(250)
+    }
+  }
+  const tick = async () => {
+    if (stopped || busy) return
+    busy = true
+    try {
+      const value = await G.api('open.pending', {})
+      const entries = value !== null && value !== undefined && Array.isArray(value.entries) ? value.entries : []
+      if (entries.length > 0) await openEntries(entries)
+    } catch {
+      /* Host 未升级/不支持时静默 */
+    } finally {
+      busy = false
+    }
+  }
+  void G.api('open.ensure', {}).catch(() => {})
+  timer = window.setInterval(() => { void tick() }, 1500)
+  window.setTimeout(() => { void tick() }, 300)
+  return () => {
+    stopped = true
+    if (timer !== 0) window.clearInterval(timer)
+    timer = 0
+  }
+}
+
 /** 「更多」菜单里的入口行：点击进入古法编程（从当前工作区进入）。 */
 G.MoreMenuEntry = function MoreMenuEntry(props) {
   return h(
@@ -17878,6 +17989,14 @@ const GUFA_PLUGIN = {
         console.error('[gufa-code] 注册背景探针失败', error)
       }
     }, 2500)
+
+    // 系统文件「打开方式」：自动安装打开器并轮询 pending 文件请求。
+    try {
+      const disposeOpenWith = G.installOpenWithHandler()
+      if (typeof disposeOpenWith === 'function') ctx.effect(() => disposeOpenWith, 'gufa-code: open-with handler')
+    } catch (error) {
+      console.error('[gufa-code] 文件关联打开器安装失败', error)
+    }
 
     // 入口：工作区行的「...」菜单里注入「古法编程」一行。
     try {

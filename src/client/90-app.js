@@ -720,6 +720,58 @@ G.GufaApp = function GufaApp(props) {
     pendingOpenAtRef.current = target
   }, [openFile])
 
+  /* 系统文件「打开方式」：暴露入口给 99-main 的 pending 轮询（打开指定绝对路径文件）。 */
+  const projectRef = useRef(project)
+  projectRef.current = project
+  const applyProjectRef = useRef(applyProject)
+  applyProjectRef.current = applyProject
+  const openFileAtRef = useRef(openFileAt)
+  openFileAtRef.current = openFileAt
+  const openFileRef = useRef(openFile)
+  openFileRef.current = openFile
+  useEffect(() => {
+    const sleep = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms) })
+    const normalize = (value) => String(value ?? '').replace(/\\/g, '/').replace(/\/+$/, '')
+    const dirOf = (value) => {
+      const normalized = String(value ?? '').replace(/\\/g, '/')
+      const index = normalized.lastIndexOf('/')
+      return index > 0 ? String(value).slice(0, value.length - (normalized.length - index)) : value
+    }
+    const handler = async (entries) => {
+      const list = Array.isArray(entries)
+        ? entries.filter((entry) => entry !== null && typeof entry === 'object' && typeof entry.path === 'string' && entry.path !== '')
+        : []
+      if (list.length === 0) return
+      const first = list[0]
+      const targetDir = first.kind === 'dir' ? first.path : dirOf(first.path)
+      const targetRoot = normalize(targetDir)
+      if (normalize(projectRef.current?.root) !== targetRoot) {
+        try {
+          const value = await G.api('project.open', { path: targetDir })
+          applyProjectRef.current(value)
+          await sleep(500)
+        } catch (error) {
+          console.error('[gufa-code] 打开文件所在工作区失败', error)
+          return
+        }
+      }
+      const root = normalize(projectRef.current?.root ?? targetRoot)
+      const files = list.filter((entry) => entry.kind !== 'dir')
+      for (let index = 0; index < files.length; index += 1) {
+        const absolute = normalize(files[index].path)
+        const rel = absolute.startsWith(`${root}/`) ? absolute.slice(root.length + 1) : absolute.split('/').pop()
+        if (typeof rel !== 'string' || rel === '' || rel.includes('..')) continue
+        if (index === 0) await openFileAtRef.current(rel, 1, 1)
+        else await openFileRef.current(rel)
+      }
+    }
+    G.ideOpenPaths = handler
+    return () => {
+      if (G.ideOpenPaths === handler) G.ideOpenPaths = null
+    }
+  }, [])
+
+
   /* 未打开文件跳转：activePath 切到目标文件后（子组件编辑器 effect 已先行）再发 reveal */
   useEffect(() => {
     const pending = pendingOpenAtRef.current

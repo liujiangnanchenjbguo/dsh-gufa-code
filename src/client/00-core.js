@@ -14,6 +14,8 @@ G.PANEL_ID = 'gufa-code'
 G.pendingEntryWorkspace = null
 /** 经典模式悬浮入口：优先打开当前聊天所在工作区（而不是上次保存的项目）。 */
 G.pendingSessionEntry = false
+/** 由 App 暴露给文件打开器使用的编辑器入口（打开指定绝对路径文件）。 */
+G.ideOpenPaths = null
 G.ctx = null
 G.h = h
 G.React = React

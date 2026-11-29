@@ -221,6 +221,63 @@ G.GufaHeaderEntry = function GufaHeaderEntry() {
   )
 }
 
+/** 文件关联打开：轮询 Host 的 pending 请求，自动进入 IDE / 在当前 IDE 打开文件。 */
+G.installOpenWithHandler = function installOpenWithHandler() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {}
+  let skip = false
+  try {
+    skip = typeof G.isFloatMode === 'function' && G.isFloatMode() === true
+    if (!skip && /[?&]gufa-instance=1/.test(String(location.search || ''))) skip = true
+  } catch {
+    skip = false
+  }
+  if (skip) return () => {}
+  let stopped = false
+  let busy = false
+  let timer = 0
+  const sleep = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms) })
+  const openEntries = async (entries) => {
+    if (typeof G.ideOpenPaths === 'function') {
+      await G.ideOpenPaths(entries)
+      return
+    }
+    try {
+      G.pendingSessionEntry = false
+      G.enterGufa()
+    } catch {
+      /* ignore */
+    }
+    for (let attempt = 0; attempt < 80 && stopped !== true; attempt += 1) {
+      if (typeof G.ideOpenPaths === 'function') {
+        await G.ideOpenPaths(entries)
+        return
+      }
+      await sleep(250)
+    }
+  }
+  const tick = async () => {
+    if (stopped || busy) return
+    busy = true
+    try {
+      const value = await G.api('open.pending', {})
+      const entries = value !== null && value !== undefined && Array.isArray(value.entries) ? value.entries : []
+      if (entries.length > 0) await openEntries(entries)
+    } catch {
+      /* Host 未升级/不支持时静默 */
+    } finally {
+      busy = false
+    }
+  }
+  void G.api('open.ensure', {}).catch(() => {})
+  timer = window.setInterval(() => { void tick() }, 1500)
+  window.setTimeout(() => { void tick() }, 300)
+  return () => {
+    stopped = true
+    if (timer !== 0) window.clearInterval(timer)
+    timer = 0
+  }
+}
+
 /** 「更多」菜单里的入口行：点击进入古法编程（从当前工作区进入）。 */
 G.MoreMenuEntry = function MoreMenuEntry(props) {
   return h(
@@ -810,6 +867,14 @@ const GUFA_PLUGIN = {
         console.error('[gufa-code] 注册背景探针失败', error)
       }
     }, 2500)
+
+    // 系统文件「打开方式」：自动安装打开器并轮询 pending 文件请求。
+    try {
+      const disposeOpenWith = G.installOpenWithHandler()
+      if (typeof disposeOpenWith === 'function') ctx.effect(() => disposeOpenWith, 'gufa-code: open-with handler')
+    } catch (error) {
+      console.error('[gufa-code] 文件关联打开器安装失败', error)
+    }
 
     // 入口：工作区行的「...」菜单里注入「古法编程」一行。
     try {
