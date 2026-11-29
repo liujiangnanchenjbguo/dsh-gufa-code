@@ -18,6 +18,8 @@ G.pendingSessionEntry = false
 G.ideOpenPaths = null
 /** 系统「打开方式」请求的目标条目：App boot 时优先打开该工作区，避免先恢复旧项目再被覆盖。 */
 G.pendingOpenEntries = null
+/** 正在处理系统「打开方式」请求：期间入口工作区同步不得把项目改回当前会话 cwd。 */
+G.openWithActive = false
 /** App 初始 boot（恢复项目/会话）是否完成；open-with 必须等它结束再切目标工作区。 */
 G.ideBootDone = false
 G.ctx = null

@@ -16,7 +16,7 @@ const GUFA_NS = 'gufa-code'
 const G = {}
 G.NS = GUFA_NS
 /** 客户端构建标记（排查页面是否加载了新代码时看标题栏） */
-G.BUILD = '1.3.231'
+G.BUILD = '1.3.232'
 G.PANEL_ID = 'gufa-code'
 /** 从哪个工作区点进来的（工作区菜单/节点按钮写入，App 启动时消费）。 */
 G.pendingEntryWorkspace = null
@@ -26,6 +26,8 @@ G.pendingSessionEntry = false
 G.ideOpenPaths = null
 /** 系统「打开方式」请求的目标条目：App boot 时优先打开该工作区，避免先恢复旧项目再被覆盖。 */
 G.pendingOpenEntries = null
+/** 正在处理系统「打开方式」请求：期间入口工作区同步不得把项目改回当前会话 cwd。 */
+G.openWithActive = false
 /** App 初始 boot（恢复项目/会话）是否完成；open-with 必须等它结束再切目标工作区。 */
 G.ideBootDone = false
 G.ctx = null
@@ -13624,8 +13626,12 @@ G.GufaApp = function GufaApp(props) {
     G.ideBootDone = false
   }, [])
   useEffect(() => {
-    if (bootStage === 'done') G.ideBootDone = true
-    else if (bootStage === 'loading') G.ideBootDone = false
+    if (bootStage === 'done') {
+      G.ideBootDone = true
+      void G.api('dev.log', { message: 'boot-stage done' }).catch(() => {})
+    } else if (bootStage === 'loading') {
+      G.ideBootDone = false
+    }
     return () => { if (bootStage === 'done') G.ideBootDone = false }
   }, [bootStage])
   /* 会话运行状态（与经典侧边栏同源：uiSession.sessionStatus，含 running/pendingInteraction/completionUnread） */
@@ -13774,11 +13780,11 @@ G.GufaApp = function GufaApp(props) {
         }
       }
     })().catch(() => {}).finally(() => {
-      if (!cancelled) setBootStage('done')
+      /* 依赖变化触发的 cleanup 不代表组件卸载；这里必须无条件发出 boot 完成信号 */
+      setBootStage('done')
     })
     return () => {
       cancelled = true
-      setBootStage('idle')
     }
   }, [sessionCwd, applyProject])
 
@@ -15202,6 +15208,11 @@ G.GufaApp = function GufaApp(props) {
   const entryWorkspaceSyncedRef = useRef(false)
   useEffect(() => {
     if (entryWorkspaceSyncedRef.current) return
+    /* 系统「打开方式」正在处理：工作区由 open-with 决定，入口同步不得改回会话 cwd */
+    if (G.openWithActive === true) {
+      entryWorkspaceSyncedRef.current = true
+      return
+    }
     /* 实例窗口：保持空工作区，不跟随主窗口/DSH 当前会话自动打开项目 */
     if (G.instanceBoot === true) {
       entryWorkspaceSyncedRef.current = true
@@ -17455,6 +17466,7 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
     const entries = event !== null && event !== undefined && Array.isArray(event.entries) ? event.entries : []
     const token = event !== null && event !== undefined && typeof event.token === 'string' ? event.token : ''
     if (entries.length === 0 || token === '' || token === lastToken) return
+    G.openWithActive = true
     busy = true
     log(`open-with pending token=${token} entries=${entries.length}`)
     const ok = await openEntries(entries)
@@ -17463,6 +17475,7 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
     if (ok) {
       lastToken = token
       await G.api('open.ack', { token }).catch(() => {})
+      G.openWithActive = false
       log(`open-with ack token=${token}`)
       return
     }

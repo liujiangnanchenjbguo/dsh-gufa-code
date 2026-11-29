@@ -284,6 +284,7 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
     const entries = event !== null && event !== undefined && Array.isArray(event.entries) ? event.entries : []
     const token = event !== null && event !== undefined && typeof event.token === 'string' ? event.token : ''
     if (entries.length === 0 || token === '' || token === lastToken) return
+    G.openWithActive = true
     busy = true
     log(`open-with pending token=${token} entries=${entries.length}`)
     const ok = await openEntries(entries)
@@ -292,6 +293,7 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
     if (ok) {
       lastToken = token
       await G.api('open.ack', { token }).catch(() => {})
+      G.openWithActive = false
       log(`open-with ack token=${token}`)
       return
     }

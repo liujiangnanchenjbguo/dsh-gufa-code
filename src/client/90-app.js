@@ -387,8 +387,12 @@ G.GufaApp = function GufaApp(props) {
     G.ideBootDone = false
   }, [])
   useEffect(() => {
-    if (bootStage === 'done') G.ideBootDone = true
-    else if (bootStage === 'loading') G.ideBootDone = false
+    if (bootStage === 'done') {
+      G.ideBootDone = true
+      void G.api('dev.log', { message: 'boot-stage done' }).catch(() => {})
+    } else if (bootStage === 'loading') {
+      G.ideBootDone = false
+    }
     return () => { if (bootStage === 'done') G.ideBootDone = false }
   }, [bootStage])
   /* 会话运行状态（与经典侧边栏同源：uiSession.sessionStatus，含 running/pendingInteraction/completionUnread） */
@@ -537,11 +541,11 @@ G.GufaApp = function GufaApp(props) {
         }
       }
     })().catch(() => {}).finally(() => {
-      if (!cancelled) setBootStage('done')
+      /* 依赖变化触发的 cleanup 不代表组件卸载；这里必须无条件发出 boot 完成信号 */
+      setBootStage('done')
     })
     return () => {
       cancelled = true
-      setBootStage('idle')
     }
   }, [sessionCwd, applyProject])
 
@@ -1965,6 +1969,11 @@ G.GufaApp = function GufaApp(props) {
   const entryWorkspaceSyncedRef = useRef(false)
   useEffect(() => {
     if (entryWorkspaceSyncedRef.current) return
+    /* 系统「打开方式」正在处理：工作区由 open-with 决定，入口同步不得改回会话 cwd */
+    if (G.openWithActive === true) {
+      entryWorkspaceSyncedRef.current = true
+      return
+    }
     /* 实例窗口：保持空工作区，不跟随主窗口/DSH 当前会话自动打开项目 */
     if (G.instanceBoot === true) {
       entryWorkspaceSyncedRef.current = true
