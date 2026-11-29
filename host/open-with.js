@@ -10,7 +10,7 @@
  */
 import { execFile } from 'node:child_process'
 import { access, cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { constants, readFileSync } from 'node:fs'
+import { constants, readFileSync, watch } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -229,6 +229,73 @@ export function register(router) {
     try { debugLog(`open-ack token=${String(body?.token ?? '')} ok=${result.ok === true} reason=${result.reason ?? ''}`) } catch { /* ignore */ }
     return result
   })
+  /* 事件推送：客户端连上后先发当前 pending，再 fs.watch 监听；不再由客户端轮询文件。 */
+  router.stream('open.watch', async (body, context = {}) => {
+    const send = typeof context.send === 'function' ? context.send : () => {}
+    const signal = context.signal
+    if (process.platform !== 'darwin') {
+      try { send({ type: 'unsupported' }) } catch { /* ignore */ }
+      return
+    }
+    await mkdir(PENDING_DIR, { recursive: true }).catch(() => {})
+    let stopped = false
+    let watcher = null
+    let debounce = null
+    let finish = null
+    const emit = async () => {
+      if (stopped) return
+      const pending = await readPending().catch(() => ({ token: '', entries: [] }))
+      if (stopped || pending.entries.length === 0) return
+      try {
+        send({ type: 'pending', token: pending.token, entries: pending.entries })
+        debugLog(`open-watch emit entries=${pending.entries.length} token=${pending.token}`)
+      } catch {
+        /* 客户端已断开 */
+      }
+    }
+    const stop = () => {
+      stopped = true
+      if (debounce !== null) {
+        clearTimeout(debounce)
+        debounce = null
+      }
+      if (watcher !== null) {
+        try { watcher.close() } catch { /* ignore */ }
+        watcher = null
+      }
+      if (signal !== undefined && signal !== null && typeof signal.removeEventListener === 'function') {
+        try { signal.removeEventListener('abort', stop) } catch { /* ignore */ }
+      }
+      if (typeof finish === 'function') finish()
+    }
+    if (signal !== undefined && signal !== null) {
+      if (signal.aborted === true) return
+      signal.addEventListener('abort', stop, { once: true })
+    }
+    await emit()
+    try {
+      watcher = watch(PENDING_DIR, { persistent: true }, (eventType, filename) => {
+        if (filename !== null && filename !== undefined && basename(String(filename)) !== basename(PENDING_FILE)) return
+        if (debounce !== null) clearTimeout(debounce)
+        debounce = setTimeout(() => {
+          debounce = null
+          void emit()
+        }, 80)
+      })
+      watcher.on?.('error', () => stop())
+    } catch (error) {
+      debugLog(`open-watch error=${String(error instanceof Error ? error.message : error)}`)
+    }
+    await new Promise((resolve) => {
+      finish = resolve
+      if (stopped) {
+        finish()
+        return
+      }
+      if (signal !== undefined && signal !== null && signal.aborted === true) stop()
+    })
+  })
+
   router.method('open.ensure', async () => {
     if (process.platform !== 'darwin') return { supported: false, installed: false, reason: '目前仅支持 macOS' }
     return ensureMacOpener()

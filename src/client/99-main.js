@@ -221,14 +221,13 @@ G.GufaHeaderEntry = function GufaHeaderEntry() {
   )
 }
 
-/** 文件关联打开：轮询 Host 的 pending 请求，客户端处理成功后才 ack 删除。 */
-G.installOpenWithHandler = function installOpenWithHandler() {
+/** 文件关联打开：订阅 Host 的 open.watch 事件（不再轮询文件），处理成功后 ack。 */
+G.installOpenWithHandler = function installOpenWithHandler(ctx) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return () => {}
   let skip = false
   try {
     skip = typeof G.isFloatMode === 'function' && G.isFloatMode() === true
     if (!skip && /[?&]gufa-instance=1/.test(String(location.search || ''))) skip = true
-    /* 更新/欢迎等页面不处理文件打开请求，避免抢在主窗口前把 pending 消费掉 */
     if (!skip && /welcome|update/i.test(String(location.href || ''))) skip = true
   } catch {
     skip = false
@@ -236,9 +235,10 @@ G.installOpenWithHandler = function installOpenWithHandler() {
   if (skip) return () => {}
   let stopped = false
   let busy = false
-  let timer = 0
   let lastToken = ''
-  let retryAt = 0
+  let abortStream = null
+  let reconnectTimer = 0
+  let retryTimer = 0
   let logs = 20
   const log = (message) => {
     if (logs <= 0) return
@@ -246,14 +246,6 @@ G.installOpenWithHandler = function installOpenWithHandler() {
     try { void G.api('dev.log', { message }).catch(() => {}) } catch { /* ignore */ }
   }
   const sleep = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms) })
-  const mainWindowReady = () => {
-    try {
-      if (G.ctx === null || G.ctx === undefined || typeof G.ctx.get !== 'function') return false
-      return G.ctx.get('layout') !== undefined && G.ctx.get('layout') !== null
-    } catch {
-      return false
-    }
-  }
   const openEntries = async (entries) => {
     if (typeof G.ideOpenPaths === 'function') {
       const result = await G.ideOpenPaths(entries)
@@ -274,39 +266,69 @@ G.installOpenWithHandler = function installOpenWithHandler() {
     }
     return false
   }
-  const tick = async () => {
+  const handlePending = async (event) => {
     if (stopped || busy) return
-    if (!mainWindowReady()) return
+    const entries = event !== null && event !== undefined && Array.isArray(event.entries) ? event.entries : []
+    const token = event !== null && event !== undefined && typeof event.token === 'string' ? event.token : ''
+    if (entries.length === 0 || token === '' || token === lastToken) return
     busy = true
+    log(`open-with pending token=${token} entries=${entries.length}`)
+    const ok = await openEntries(entries)
+    busy = false
+    if (stopped) return
+    if (ok) {
+      lastToken = token
+      await G.api('open.ack', { token }).catch(() => {})
+      log(`open-with ack token=${token}`)
+      return
+    }
+    log(`open-with retry token=${token}`)
+    if (retryTimer !== 0) window.clearTimeout(retryTimer)
+    retryTimer = window.setTimeout(() => {
+      retryTimer = 0
+      void handlePending(event)
+    }, 3000)
+  }
+  const scheduleReconnect = (delay = 1500) => {
+    if (stopped) return
+    if (reconnectTimer !== 0) return
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = 0
+      connect()
+    }, delay)
+  }
+  const connect = () => {
+    if (stopped) return
     try {
-      const value = await G.api('open.pending', {})
-      const entries = value !== null && value !== undefined && Array.isArray(value.entries) ? value.entries : []
-      const token = value !== null && value !== undefined && typeof value.token === 'string' ? value.token : ''
-      if (entries.length === 0 || token === '') return
-      if (token === lastToken || Date.now() < retryAt) return
-      log(`open-with pending token=${token} entries=${entries.length}`)
-      const ok = await openEntries(entries)
-      if (ok) {
-        lastToken = token
-        await G.api('open.ack', { token }).catch(() => {})
-        log(`open-with ack token=${token}`)
-      } else {
-        retryAt = Date.now() + 3000
-        log(`open-with retry token=${token}`)
-      }
+      abortStream = G.stream('open.watch', {}, (event) => {
+        if (event === null || event === undefined) return
+        if (event.type === 'pending') void handlePending(event)
+        else if (event.type === 'error') scheduleReconnect()
+      }, () => scheduleReconnect())
+      log('open-with stream connected')
     } catch {
-      /* Host 未升级/不支持时静默 */
-    } finally {
-      busy = false
+      scheduleReconnect(3000)
     }
   }
-  void G.api('open.ensure', {}).catch(() => {})
-  timer = window.setInterval(() => { void tick() }, 1500)
-  window.setTimeout(() => { void tick() }, 600)
+  const start = () => {
+    if (stopped) return
+    void G.api('open.ensure', {}).catch(() => {})
+    connect()
+  }
+  try {
+    if (typeof ctx?.inject === 'function') ctx.inject(['layout'], () => start())
+    else start()
+  } catch {
+    start()
+  }
   return () => {
     stopped = true
-    if (timer !== 0) window.clearInterval(timer)
-    timer = 0
+    if (reconnectTimer !== 0) window.clearTimeout(reconnectTimer)
+    if (retryTimer !== 0) window.clearTimeout(retryTimer)
+    reconnectTimer = 0
+    retryTimer = 0
+    try { if (typeof abortStream === 'function') abortStream() } catch { /* ignore */ }
+    abortStream = null
   }
 }
 
@@ -902,7 +924,7 @@ const GUFA_PLUGIN = {
 
     // 系统文件「打开方式」：自动安装打开器并轮询 pending 文件请求。
     try {
-      const disposeOpenWith = G.installOpenWithHandler()
+      const disposeOpenWith = G.installOpenWithHandler(ctx)
       if (typeof disposeOpenWith === 'function') ctx.effect(() => disposeOpenWith, 'gufa-code: open-with handler')
     } catch (error) {
       console.error('[gufa-code] 文件关联打开器安装失败', error)
