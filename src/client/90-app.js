@@ -444,6 +444,14 @@ G.GufaApp = function GufaApp(props) {
     G.projectRoot = typeof value?.root === 'string' ? value.root : null
     setProject(value)
     writeJson(GUFA_LS.project, value?.root ?? null)
+    try {
+      if ((window.__gufaProjectApplyLogs ?? 20) > 0) {
+        window.__gufaProjectApplyLogs = (window.__gufaProjectApplyLogs ?? 20) - 1
+        void G.api('dev.log', { message: `project-apply root=${String(value?.root ?? '')}` }).catch(() => {})
+      }
+    } catch {
+      /* ignore */
+    }
     setTabs([])
     setActivePath(null)
     setSelection(null)
@@ -1993,14 +2001,12 @@ G.GufaApp = function GufaApp(props) {
       entryWorkspaceSyncedRef.current = true
       return
     }
-    if (project === null && (G.pendingEntryWorkspace === null || G.pendingEntryWorkspace === undefined)) return
     const pending = G.pendingEntryWorkspace
     if (pending === null || pending === undefined || typeof pending.key !== 'string') {
-      if (typeof sessionCwd !== 'string' || sessionCwd === '') return
+      /* 没有显式入口（例如重启 DSH 自动恢复 IDE）：保留 boot 已恢复的「上次工作区」，
+         不要改回当前会话 cwd —— 否则 open-with 打开的工作区永远不会被记住。 */
       entryWorkspaceSyncedRef.current = true
-      if (project !== null && typeof project.root === 'string' && project.root !== sessionCwd) {
-        void openProjectPath(sessionCwd).catch((error) => setBanner(G.errorText(error)))
-      }
+      void G.api('dev.log', { message: `entry-sync keep-saved project=${project !== null && typeof project.root === 'string' ? project.root : 'null'} sessionCwd=${typeof sessionCwd === 'string' ? sessionCwd : ''}` }).catch(() => {})
       return
     }
     entryWorkspaceSyncedRef.current = true
