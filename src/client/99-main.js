@@ -286,7 +286,7 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
     if (entries.length === 0 || token === '' || token === lastToken) return
     G.openWithActive = true
     busy = true
-    log(`open-with pending token=${token} entries=${entries.length}`)
+    log(`open-with pending token=${token} entries=${entries.length} paths=${entries.map((entry) => entry.path).join('|')}`)
     const ok = await openEntries(entries)
     busy = false
     if (stopped) return

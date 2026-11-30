@@ -16,7 +16,7 @@ const GUFA_NS = 'gufa-code'
 const G = {}
 G.NS = GUFA_NS
 /** 客户端构建标记（排查页面是否加载了新代码时看标题栏） */
-G.BUILD = '1.3.232'
+G.BUILD = '1.3.233'
 G.PANEL_ID = 'gufa-code'
 /** 从哪个工作区点进来的（工作区菜单/节点按钮写入，App 启动时消费）。 */
 G.pendingEntryWorkspace = null
@@ -13935,7 +13935,7 @@ G.GufaApp = function GufaApp(props) {
         /* ignore */
       }
       setActivePath(existing.path)
-      return
+      return true
     }
     try {
       const doc = await G.api('fs.read', { root: project.root, path })
@@ -13966,8 +13966,10 @@ G.GufaApp = function GufaApp(props) {
         ))
       }
       setActivePath(gufaNormalizeProjectPath(doc.path ?? path))
+      return true
     } catch (error) {
       setBanner(G.errorText(error))
+      return false
     }
   }, [project, tabs])
 
@@ -13979,9 +13981,10 @@ G.GufaApp = function GufaApp(props) {
 
   /* 从搜索/定位结果打开文件并跳到指定行列（等 tab 切换完成后再触发编辑器 reveal） */
   const openFileAt = useCallback(async (rawPath, line, column) => {
-    if (typeof rawPath !== 'string' || rawPath === '') return
+    if (typeof rawPath !== 'string' || rawPath === '') return false
     const path = gufaNormalizeProjectPath(rawPath)
-    await openFile(path)
+    const opened = await openFile(path)
+    if (opened === false) return false
     const targetLine = Number.isFinite(Number(line)) ? Math.max(1, Math.trunc(Number(line))) : 1
     const targetColumn = Number.isFinite(Number(column)) ? Math.max(1, Math.trunc(Number(column))) : 1
     const target = { path, line: targetLine, column: targetColumn }
@@ -14047,8 +14050,14 @@ G.GufaApp = function GufaApp(props) {
         const absolute = normalize(files[index].path)
         const rel = absolute.startsWith(`${root}/`) ? absolute.slice(root.length + 1) : absolute.split('/').pop()
         if (typeof rel !== 'string' || rel === '' || rel.includes('..')) continue
-        if (index === 0) await openFileAtRef.current(rel, 1, 1)
-        else await openFileRef.current(rel)
+        void G.api('dev.log', { message: `open-with open rel=${rel}` }).catch(() => {})
+        const opened = index === 0
+          ? await openFileAtRef.current(rel, 1, 1)
+          : await openFileRef.current(rel)
+        if (opened === false) {
+          void G.api('dev.log', { message: `open-with open-failed rel=${rel}` }).catch(() => {})
+          return false
+        }
       }
       G.pendingOpenEntries = null
       return true
@@ -17468,7 +17477,7 @@ G.installOpenWithHandler = function installOpenWithHandler(ctx) {
     if (entries.length === 0 || token === '' || token === lastToken) return
     G.openWithActive = true
     busy = true
-    log(`open-with pending token=${token} entries=${entries.length}`)
+    log(`open-with pending token=${token} entries=${entries.length} paths=${entries.map((entry) => entry.path).join('|')}`)
     const ok = await openEntries(entries)
     busy = false
     if (stopped) return

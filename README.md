@@ -91,6 +91,7 @@ dsh plugin add dsh-gufa-code
 - 聊天右上角工具区、头像菜单左侧新增一个带品牌色边框的「古法编程」文本入口（只加边框，不做额外底纹/阴影），点击进入当前聊天工作区的 IDE；不再需要从工作区「…」菜单里找入口。
 
 **系统文件打开方式（macOS）**
+- pending 路径统一 `realpath` 规范化，避免 symlink/大小写差异导致相对路径算错；打开文件失败不再静默 ack，会保留请求重试并记录 `open-with open-failed rel=...`；日志补充完整 pending 路径。
 - 修复日志定位的最后一环：boot effect 因 `sessionCwd` 依赖变化被 cleanup 取消，`finally` 里的完成信号被跳过，open-with 永远等到 `boot=false` 超时；改为无条件发出 `boot-stage done`。同时用 `G.openWithActive` 阻止「入口工作区同步」把 open-with 打开的目标工作区改回当前会话 cwd。
 - 把 boot 完成信号改成 React 提交后的状态（`bootStage: idle → done` 的 effect），不再在 async finally 里直接写全局标记；App 挂载时先清掉旧标记。open-with 只认「boot 已提交 + mode 可见 + overlay 已挂载」，彻底消除旧项目晚提交覆盖新工作区的窗口。
 - 修复日志定位到的交替失败：App 组件在经典模式下已挂载时，open-with 误判为「IDE 已就绪」而没有真正进入 IDE，文件被打开在隐藏的 IDE 里。现在必须以 `mode=true + overlay 挂载 + ideBootDone` 三重条件判定就绪，否则先 `enterGufa()` 再等待。
@@ -158,7 +159,7 @@ dsh plugin add dsh-gufa-code
 
 ## 更新日志
 
-### 1.3.232（最新）
+### 1.3.233（最新）
 
 **资源管理器**
 - 点击空白处选中工作区根目录；之后新建/粘贴默认落到根目录；

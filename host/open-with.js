@@ -9,7 +9,7 @@
  * Windows/Linux 的实现留待后续补充（当前 route 返回 supported:false）。
  */
 import { execFile } from 'node:child_process'
-import { access, cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { access, cp, mkdir, readFile, realpath, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { constants, readFileSync, watch } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -197,9 +197,12 @@ async function readPending() {
   const paths = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '' && isAbsolute(line))
   const entries = []
   for (const path of paths.slice(0, 20)) {
-    const detail = await stat(path).catch(() => null)
+    /* 打开器拿到的路径可能含 symlink/大小写差异；项目根是 realpath，
+       这里统一 canonical 化，客户端才能算出正确的相对路径。 */
+    const canonical = await realpath(path).catch(() => path)
+    const detail = await stat(canonical).catch(() => null)
     if (detail === null) continue
-    entries.push({ path, kind: detail.isDirectory() ? 'dir' : 'file' })
+    entries.push({ path: canonical, kind: detail.isDirectory() ? 'dir' : 'file' })
   }
   return { token, entries }
 }
@@ -248,7 +251,7 @@ export function register(router) {
       if (stopped || pending.entries.length === 0) return
       try {
         send({ type: 'pending', token: pending.token, entries: pending.entries })
-        debugLog(`open-watch emit entries=${pending.entries.length} token=${pending.token}`)
+        debugLog(`open-watch emit entries=${pending.entries.length} token=${pending.token} paths=${pending.entries.map((entry) => entry.path).join('|')}`)
       } catch {
         /* 客户端已断开 */
       }
