@@ -16,7 +16,7 @@ const GUFA_NS = 'gufa-code'
 const G = {}
 G.NS = GUFA_NS
 /** 客户端构建标记（排查页面是否加载了新代码时看标题栏） */
-G.BUILD = '1.3.234'
+G.BUILD = '1.3.235'
 G.PANEL_ID = 'gufa-code'
 /** 从哪个工作区点进来的（工作区菜单/节点按钮写入，App 启动时消费）。 */
 G.pendingEntryWorkspace = null
@@ -1687,6 +1687,8 @@ html[data-windows-titlebar] .gufa-overlay-root{padding-top:var(--dsh-windows-tit
   --gufa-hover:color-mix(in srgb, var(--gufa-text) 7%, transparent);
   --gufa-active:color-mix(in srgb, var(--gufa-text) 11%, transparent);
   position:relative;display:flex;flex-direction:column;height:100%;min-height:0;width:100%;overflow:hidden;
+  /* DSH(macOS) 把窗口顶部设为原生拖拽区；不显式 no-drag 时，activity bar 第一个按钮的点击会被拖拽区吞掉 */
+  -webkit-app-region:no-drag;
   background:var(--gufa-bg);color:var(--gufa-text);font-size:13px;line-height:1.45}
 .gufa-root *{box-sizing:border-box}
 .gufa-root button{font:inherit;color:inherit}
