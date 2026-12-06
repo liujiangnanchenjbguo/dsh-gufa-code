@@ -1679,6 +1679,9 @@ html[data-windows-titlebar] .gufa-overlay-root{padding-top:var(--dsh-windows-tit
   --gufa-hover:color-mix(in srgb, var(--gufa-text) 7%, transparent);
   --gufa-active:color-mix(in srgb, var(--gufa-text) 11%, transparent);
   position:relative;display:flex;flex-direction:column;height:100%;min-height:0;width:100%;overflow:hidden;
+  /* DSH(macOS) 把窗口顶部设为原生拖拽区；不显式 no-drag 时，activity bar 第一个按钮的点击会被拖拽区吞掉。
+     窗口拖动仍由子元素 .gufa-titlebar 的 drag 负责。 */
+  -webkit-app-region:no-drag;
   background:var(--gufa-bg);color:var(--gufa-text);font-size:13px;line-height:1.45}
 .gufa-root *{box-sizing:border-box}
 .gufa-root button{font:inherit;color:inherit}
