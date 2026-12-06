@@ -90,6 +90,9 @@ dsh plugin add dsh-gufa-code
 - **经典模式入口**
 - 聊天右上角工具区、头像菜单左侧新增一个带品牌色边框的「古法编程」文本入口（只加边框，不做额外底纹/阴影），点击进入当前聊天工作区的 IDE；不再需要从工作区「…」菜单里找入口。
 
+**快捷键**
+- 修复 IDE 内 `⌘⇧K`（删除当前行）被其它插件/DSH 快捷键服务抢占：编辑器聚焦时由古法 IDE 优先接管并执行 Monaco `editor.action.deleteLines`；焦点不在编辑器时不拦截。
+
 **系统文件打开方式（macOS）**
 - 记住最后一次打开的工作区：重启 DSH 自动恢复 IDE 时，入口同步不再把项目改回当前会话 cwd，而是保留 boot 恢复的上一次工作区；新增 `project-apply` / `entry-sync keep-saved` 日志。
 - pending 路径统一 `realpath` 规范化，避免 symlink/大小写差异导致相对路径算错；打开文件失败不再静默 ack，会保留请求重试并记录 `open-with open-failed rel=...`；日志补充完整 pending 路径。
@@ -160,7 +163,7 @@ dsh plugin add dsh-gufa-code
 
 ## 更新日志
 
-### 1.3.234（最新）
+### 1.3.235（最新）
 
 **资源管理器**
 - 点击空白处选中工作区根目录；之后新建/粘贴默认落到根目录；

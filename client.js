@@ -16,7 +16,7 @@ const GUFA_NS = 'gufa-code'
 const G = {}
 G.NS = GUFA_NS
 /** 客户端构建标记（排查页面是否加载了新代码时看标题栏） */
-G.BUILD = '1.3.234'
+G.BUILD = '1.3.235'
 G.PANEL_ID = 'gufa-code'
 /** 从哪个工作区点进来的（工作区菜单/节点按钮写入，App 启动时消费）。 */
 G.pendingEntryWorkspace = null
@@ -12500,6 +12500,7 @@ G.shortcutAction = function shortcutAction(event) {
     return null
   }
   if (event.shiftKey === true) {
+    if (key === 'k') return 'deleteLine'
     if (key === 'e') return 'panelExplorer'
     if (key === 'f') return 'panelSearch'
     if (key === 'g') return 'panelGit'
@@ -12570,6 +12571,11 @@ G.installShortcutBridge = function installShortcutBridge() {
     }
     if (action === null) return
     if (G.shortcutServiceActive !== null && G.shortcutServiceActive !== undefined && G.shortcutServiceActive.runtime === 'web' && G.shortcutServiceActive.actions.has(action)) return
+    /* ⌘⇧K 删除行只属于编辑器；焦点在终端/聊天时不能拦截，否则会吞掉按键 */
+    if (action === 'deleteLine') {
+      const active = document.activeElement
+      if (active === null || active === undefined || typeof active.closest !== 'function' || active.closest('.monaco-editor') === null) return
+    }
     const handler = handlers[action]
     if (typeof handler !== 'function') return
     try {
@@ -12886,6 +12892,21 @@ G.installShortcutIntegration = function installShortcutIntegration(service) {
               && typeof window.__gufaIdeShortcutDispatch === 'function') {
               const mac = G.isMacPlatform()
               const primary = mac ? gesture?.meta === true && gesture?.control !== true : gesture?.control === true
+              if (primary && gesture?.code === 'KeyK' && gesture?.shift === true && gesture?.alt !== true) {
+                const active = document.activeElement
+                const inEditor = active !== null && active !== undefined && typeof active.closest === 'function' && active.closest('.monaco-editor') !== null
+                if (inEditor) {
+                  if (typeof consume === 'function') consume()
+                  if (gesture?.repeat !== true) {
+                    try { window.__gufaIdeShortcutDispatch('deleteLine') } catch { /* ignore */ }
+                  }
+                  if ((window.__gufaDispatchRemapLogs = window.__gufaDispatchRemapLogs ?? 0) < 20) {
+                    window.__gufaDispatchRemapLogs += 1
+                    void G.api('dev.log', { message: 'command-remap-dispatch KeyK+Shift -> deleteLine' }).catch(() => {})
+                  }
+                  return { status: 'handled', commandId: 'gufa.ide.deleteLine' }
+                }
+              }
               if (primary && gesture?.code === 'KeyK' && gesture?.shift !== true && gesture?.alt !== true) {
                 try {
                   if ((window.__gufaDispatchRemapLogs ?? 0) < 20) {
@@ -15857,6 +15878,9 @@ G.GufaApp = function GufaApp(props) {
         return
       }
       G.bus.emit('terminal:clear')
+    },
+    deleteLine: () => {
+      G.bus.emit('editor:command', 'editor.action.deleteLines')
     },
     selectAllOccurrences: () => {
       if (G.bus !== null && G.bus !== undefined && typeof G.bus.emit === 'function') G.bus.emit('editor:command', 'editor.action.selectHighlights')

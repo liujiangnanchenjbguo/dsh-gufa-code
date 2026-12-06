@@ -2619,6 +2619,9 @@ G.GufaApp = function GufaApp(props) {
       }
       G.bus.emit('terminal:clear')
     },
+    deleteLine: () => {
+      G.bus.emit('editor:command', 'editor.action.deleteLines')
+    },
     selectAllOccurrences: () => {
       if (G.bus !== null && G.bus !== undefined && typeof G.bus.emit === 'function') G.bus.emit('editor:command', 'editor.action.selectHighlights')
     },

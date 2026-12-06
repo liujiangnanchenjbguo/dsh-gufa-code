@@ -45,6 +45,7 @@ G.shortcutAction = function shortcutAction(event) {
     return null
   }
   if (event.shiftKey === true) {
+    if (key === 'k') return 'deleteLine'
     if (key === 'e') return 'panelExplorer'
     if (key === 'f') return 'panelSearch'
     if (key === 'g') return 'panelGit'
@@ -115,6 +116,11 @@ G.installShortcutBridge = function installShortcutBridge() {
     }
     if (action === null) return
     if (G.shortcutServiceActive !== null && G.shortcutServiceActive !== undefined && G.shortcutServiceActive.runtime === 'web' && G.shortcutServiceActive.actions.has(action)) return
+    /* ⌘⇧K 删除行只属于编辑器；焦点在终端/聊天时不能拦截，否则会吞掉按键 */
+    if (action === 'deleteLine') {
+      const active = document.activeElement
+      if (active === null || active === undefined || typeof active.closest !== 'function' || active.closest('.monaco-editor') === null) return
+    }
     const handler = handlers[action]
     if (typeof handler !== 'function') return
     try {
@@ -431,6 +437,21 @@ G.installShortcutIntegration = function installShortcutIntegration(service) {
               && typeof window.__gufaIdeShortcutDispatch === 'function') {
               const mac = G.isMacPlatform()
               const primary = mac ? gesture?.meta === true && gesture?.control !== true : gesture?.control === true
+              if (primary && gesture?.code === 'KeyK' && gesture?.shift === true && gesture?.alt !== true) {
+                const active = document.activeElement
+                const inEditor = active !== null && active !== undefined && typeof active.closest === 'function' && active.closest('.monaco-editor') !== null
+                if (inEditor) {
+                  if (typeof consume === 'function') consume()
+                  if (gesture?.repeat !== true) {
+                    try { window.__gufaIdeShortcutDispatch('deleteLine') } catch { /* ignore */ }
+                  }
+                  if ((window.__gufaDispatchRemapLogs = window.__gufaDispatchRemapLogs ?? 0) < 20) {
+                    window.__gufaDispatchRemapLogs += 1
+                    void G.api('dev.log', { message: 'command-remap-dispatch KeyK+Shift -> deleteLine' }).catch(() => {})
+                  }
+                  return { status: 'handled', commandId: 'gufa.ide.deleteLine' }
+                }
+              }
               if (primary && gesture?.code === 'KeyK' && gesture?.shift !== true && gesture?.alt !== true) {
                 try {
                   if ((window.__gufaDispatchRemapLogs ?? 0) < 20) {
