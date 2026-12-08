@@ -250,9 +250,21 @@ function install(ctx) {
 				if (path === null || path === "") return;
 				const chevron = row.querySelector(".edrv-tree-chev");
 				const isDir = chevron !== null && (chevron.textContent || "").trim() !== "";
+				/* 多选拖拽：当前行属于多选时，把整组选中项一起带给输入框 */
+				const selectedRows = row.hasAttribute("data-selected")
+					? Array.from(document.querySelectorAll(".gufa-tree-row[data-selected]"))
+					: [row];
+				const items = selectedRows.map((item) => {
+					const itemPath = item.getAttribute("data-edrv-path");
+					const itemChevron = item.querySelector(".edrv-tree-chev");
+					return itemPath === null || itemPath === ""
+						? null
+						: { path: itemPath, isDir: itemChevron !== null && (itemChevron.textContent || "").trim() !== "" };
+				}).filter((item) => item !== null);
+				const dragItems = items.length > 1 ? items : [{ path, isDir }];
 				event.dataTransfer.effectAllowed = "copy";
-				event.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ path, isDir }));
-				event.dataTransfer.setData("text/plain", path);
+				event.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ path, isDir, items: dragItems }));
+				event.dataTransfer.setData("text/plain", dragItems.length > 1 ? dragItems.map((item) => item.path).join("\n") : path);
 			};
 			const onDragOver = (event) => {
 				if (!isOurs(event.dataTransfer) || dropZoneOf(event.target) === null) return;
@@ -274,13 +286,27 @@ function install(ctx) {
 				if (payload === null) {
 					return;
 				}
-				const result = insertRef(ctx, { path: payload.path, isDir: payload.isDir === true });
-				if (result.ok) {
-					insertedRefs.set(labelOf(payload.path), { path: payload.path, startLine: void 0, endLine: void 0 });
-					saveRefs();
+				const items = Array.isArray(payload.items) && payload.items.length > 0
+					? payload.items
+					: [{ path: payload.path, isDir: payload.isDir === true }];
+				let inserted = 0;
+				let lastReason = "";
+				for (const item of items) {
+					const result = insertRef(ctx, { path: item.path, isDir: item.isDir === true });
+					if (result.ok) {
+						inserted += 1;
+						insertedRefs.set(labelOf(item.path), { path: item.path, startLine: void 0, endLine: void 0 });
+					} else {
+						lastReason = result.reason;
+					}
 				}
-			if (result.ok) toast("已插入引用：" + labelOf(payload.path), "ok");
-				else toast("插入失败：" + result.reason, "err");
+				if (inserted > 0) {
+					saveRefs();
+					if (inserted > 1) toast("已插入 " + inserted + " 个引用", "ok");
+					else toast("已插入引用：" + labelOf(payload.path), "ok");
+				} else {
+					toast("插入失败：" + lastReason, "err");
+				}
 			};
 
 			/** Copying a selection inside Monaco records the path + line range. */

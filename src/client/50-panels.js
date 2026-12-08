@@ -332,6 +332,7 @@ G.Explorer = function Explorer(props) {
   const selectRangeTo = (entry) => {
     for (const row of flatRows) kindByPathRef.current.set(row.path, row.kind)
     if (selected === null) {
+      setSelected({ path: entry.path, kind: entry.kind })
       setMulti([entry.path])
       return
     }
@@ -378,6 +379,7 @@ G.Explorer = function Explorer(props) {
     }
     const rows = []
     for (const entry of state.entries) {
+      flatRows.push({ path: entry.path, kind: entry.kind })
       const isDir = entry.kind === 'dir'
       const isExpanded = expanded[entry.path] === true
       const status = props.gitStatuses?.[entry.path]
