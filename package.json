@@ -65,7 +65,7 @@
     "url": "https://github.com/liujiangnanchenjbguo/dsh-gufa-code/issues"
   },
   "engines": {
-    "dsh": ">=0.2.1-rc.1"
+    "dsh": ">=0.2.3-alpha.1"
   },
   "publishConfig": {
     "access": "public"

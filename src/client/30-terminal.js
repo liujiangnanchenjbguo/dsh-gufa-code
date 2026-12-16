@@ -701,10 +701,10 @@ function GufaTerminalView(props) {
 
     const openStream = (ticket, since) => {
       if (disposed) return
-      let base = location.href
       try {
-        base = typeof G.serverBase === 'function' ? G.serverBase() : location.href
-        const url = new URL('gufa-code/terminal-stream', base)
+        /* DSH 0.3: 直接访问 http://127.0.0.1:port 会被 Origin 围栏挡住；走页面自身的
+         * dsh-app://app 桥（浏览器里就是同源相对地址）由桌面壳转发并带上私有凭据。 */
+        const url = new URL('/gufa-code/terminal-stream', location.href)
         url.searchParams.set('ticket', ticket)
         url.searchParams.set('root', root === null ? '' : root)
         url.searchParams.set('id', terminalId)
