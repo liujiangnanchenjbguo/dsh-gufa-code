@@ -370,7 +370,7 @@ G.MoreMenuEntry = function MoreMenuEntry(props) {
 }
 
 const GUFA_PLUGIN = {
-  inject: [],
+  inject: ['uiSession', 'uiSession.sessionStatus'],
   apply(ctx) {
     G.ctx = ctx
 

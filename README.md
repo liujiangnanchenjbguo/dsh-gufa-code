@@ -39,7 +39,7 @@ dsh plugin add dsh-gufa-code
 
 或在 DSH 桌面端 / `dsh web` 的 **插件 → 插件市场** 里搜索「古法编程 / dsh-gufa-code」安装。
 
-要求：DeepSeek Harness **0.2.1** 及以上；支持桌面端与浏览器里的 `dsh web`。
+要求：DeepSeek Harness **0.2.3-alpha.1** 及以上（在 0.3.0-rc.3 上实测）；支持桌面端与浏览器里的 `dsh web`。
 
 ## 功能
 

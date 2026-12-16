@@ -74,7 +74,14 @@ export function sendError(res, error) {
 
 /** 复用 Harness 鉴权与 Host/Origin 围栏。返回 true 表示放行。 */
 export function authorize(req, res, connection) {
-  const rejection = connection.requestRejection(req)
+  // DSH 0.3 起 Connection.requestRejection 已移除，admit(req) 返回 { peer } 或 { rejection }。
+  // 旧版 Harness 没有 admit，仍走 requestRejection 兼容分支。
+  let rejection
+  if (typeof connection.admit === 'function') {
+    rejection = connection.admit(req).rejection
+  } else {
+    rejection = connection.requestRejection(req)
+  }
   if (rejection === undefined) return true
   send(res, rejection, { ok: false, error: { code: rejection === 401 ? 'unauthorized' : 'forbidden', message: 'unauthorized' } })
   return false
@@ -358,8 +365,20 @@ export function createRouter(ctx) {
 
       ctx.effect(() => ctx.webServer.registerUpgrade({
         path: '/gufa-code/ws',
-        handler: async (req, socket, head) => {
-          if (ctx.connection.requestRejection(req) !== undefined || !localRequestAllowed(req)) {
+        handler: async (req, socket, head, peer) => {
+          // DSH 0.3：webserver 路由默认 required，鉴权通过后把 Peer 作为第 4 个参数传入。
+          // 旧版没有 peer 参数，退回原来的手动请求检查。
+          let admitted = peer !== undefined
+          if (!admitted) {
+            try {
+              admitted = typeof ctx.connection.admit === 'function'
+                ? ctx.connection.admit(req).rejection === undefined
+                : ctx.connection.requestRejection(req) === undefined
+            } catch {
+              admitted = false
+            }
+          }
+          if (!admitted || !localRequestAllowed(req)) {
             socket.destroy()
             return
           }

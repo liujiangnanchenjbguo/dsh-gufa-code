@@ -821,7 +821,7 @@ export function register(router, env) {
     const installSse = (attempt = 0) => {
       if (disposed) return
       try {
-        disposeSseRoute = webServer.register({ kind: 'exact', path: '/gufa-code/terminal-stream', handler: sseHandler })
+        disposeSseRoute = webServer.register({ kind: 'exact', path: '/gufa-code/terminal-stream', handler: sseHandler, auth: 'anonymous' }) // sseHandler 自己校验一次性 ticket；DSH 0.3 路由默认 required，会在进入 handler 前拦掉无 cookie 的直连请求
         debugLog('sse2-route-installed')
       } catch (error) {
         if (attempt < 30) {
@@ -855,7 +855,8 @@ export function register(router, env) {
         wss = new WebSocketServer({ noServer: true, perMessageDeflate: false })
         disposeRoute = webServer.registerUpgrade({
           path: '/gufa-code/ws-terminal',
-          handler: (req, socket, head) => {
+          auth: 'anonymous', // 鉴权在下方 handler 里用 ticket / connection.admit 完成（DSH 0.3 默认 required 会提前拦住 ticket-only 连接）
+          handler: (req, socket, head, peer) => {
             if (disposed) {
               socket.destroy()
               return
@@ -868,10 +869,12 @@ export function register(router, env) {
               return
             }
             const ticket = url.searchParams.get('ticket') ?? ''
-            let authorized = ticketValid(ticket)
+            let authorized = ticketValid(ticket) || peer !== undefined
             if (!authorized) {
               try {
-                authorized = env.ctx.connection.requestRejection(req) === undefined
+                authorized = typeof env.ctx.connection.admit === 'function'
+                  ? env.ctx.connection.admit(req).rejection === undefined
+                  : env.ctx.connection.requestRejection(req) === undefined
               } catch {
                 authorized = false
               }
