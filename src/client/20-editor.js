@@ -56,6 +56,12 @@
     return `${gufaHex(color)}${Math.round(a * 255).toString(16).padStart(2, '0')}`
   }
 
+  /** 按比例混合两个 RGB 颜色，生成不透明、低饱和的 diff 底色（避免高饱和红绿半透明叠加）。 */
+  function gufaMixRgb(base, tint, ratio) {
+    const t = Math.max(0, Math.min(1, ratio))
+    return base.map((value, index) => Math.round(value * (1 - t) + tint[index] * t))
+  }
+
   let gufaSkinThemeVersion = 0
 
   /**
@@ -73,27 +79,41 @@
     const layer2 = gufaParseRgb(palette.layer2) ?? layer
     const accent = gufaParseRgb(palette.accent) ?? fg
     const dark = palette.isDark !== false
+    /* 语法 token：浅色正交暗一档，保证落在 diff 色块上仍约有 4.5:1 对比度；
+     * 暗色保留原色相，只把注释/运算符的灰色提亮，避免红绿底上发灰看不清。 */
+    const neutral = dark ? '#a0a7b2' : '#565d67'
+    const addedTint = dark ? [63, 185, 80] : [45, 164, 78]
+    const removedTint = dark ? [248, 81, 73] : [207, 34, 46]
+    const diffAddedLine = gufaHex(gufaMixRgb(bg, addedTint, 0.12))
+    const diffRemovedLine = gufaHex(gufaMixRgb(bg, removedTint, 0.12))
+    const diffAddedText = gufaHex(gufaMixRgb(bg, addedTint, 0.18))
+    const diffRemovedText = gufaHex(gufaMixRgb(bg, removedTint, 0.18))
+    const diffAddedGutter = gufaHex(gufaMixRgb(bg, addedTint, 0.16))
+    const diffRemovedGutter = gufaHex(gufaMixRgb(bg, removedTint, 0.16))
+    const diffAddedBorder = gufaHex(gufaMixRgb(bg, addedTint, dark ? 0.38 : 0.32))
+    const diffRemovedBorder = gufaHex(gufaMixRgb(bg, removedTint, dark ? 0.38 : 0.32))
+    const diffDiagonal = gufaHex(gufaMixRgb(bg, fg, dark ? 0.10 : 0.06))
     gufaSkinThemeVersion += 1
     const name = `gufa-skin-${dark ? 'dark' : 'light'}-${gufaSkinThemeVersion}`
     const rules = [
       { token: '', foreground: gufaHex(fg) },
-      { token: 'comment', foreground: dark ? '#8d939d' : '#79808a', fontStyle: 'italic' },
-      { token: 'keyword', foreground: dark ? '#c792ea' : '#9155c9' },
-      { token: 'keyword.control', foreground: dark ? '#c792ea' : '#9155c9' },
-      { token: 'string', foreground: dark ? '#a3d18b' : '#3f8f3f' },
-      { token: 'number', foreground: dark ? '#dfae7a' : '#a4691b' },
-      { token: 'constant', foreground: dark ? '#dfae7a' : '#a4691b' },
-      { token: 'regexp', foreground: dark ? '#7fc8d6' : '#0f7f92' },
-      { token: 'type', foreground: dark ? '#e6c179' : '#a8781c' },
-      { token: 'type.identifier', foreground: dark ? '#e6c179' : '#a8781c' },
-      { token: 'function', foreground: dark ? '#82c0f0' : '#2f6fbd' },
+      { token: 'comment', foreground: neutral, fontStyle: 'italic' },
+      { token: 'keyword', foreground: dark ? '#c792ea' : '#7b3fb5' },
+      { token: 'keyword.control', foreground: dark ? '#c792ea' : '#7b3fb5' },
+      { token: 'string', foreground: dark ? '#a3d18b' : '#196b2e' },
+      { token: 'number', foreground: dark ? '#dfae7a' : '#855000' },
+      { token: 'constant', foreground: dark ? '#dfae7a' : '#855000' },
+      { token: 'regexp', foreground: dark ? '#7fc8d6' : '#006274' },
+      { token: 'type', foreground: dark ? '#e6c179' : '#765300' },
+      { token: 'type.identifier', foreground: dark ? '#e6c179' : '#765300' },
+      { token: 'function', foreground: dark ? '#82c0f0' : '#1f5aa3' },
       { token: 'variable', foreground: gufaHex(fg) },
-      { token: 'variable.predefined', foreground: dark ? '#82c0f0' : '#2f6fbd' },
-      { token: 'tag', foreground: dark ? '#e58f8f' : '#b03a3a' },
-      { token: 'attribute.name', foreground: dark ? '#e6c179' : '#a8781c' },
-      { token: 'attribute.value', foreground: dark ? '#a3d18b' : '#3f8f3f' },
-      { token: 'delimiter', foreground: gufaHex(dim) },
-      { token: 'operator', foreground: dark ? '#8d939d' : '#79808a' },
+      { token: 'variable.predefined', foreground: dark ? '#82c0f0' : '#1f5aa3' },
+      { token: 'tag', foreground: dark ? '#e58f8f' : '#a02a2a' },
+      { token: 'attribute.name', foreground: dark ? '#e6c179' : '#765300' },
+      { token: 'attribute.value', foreground: dark ? '#a3d18b' : '#196b2e' },
+      { token: 'delimiter', foreground: neutral },
+      { token: 'operator', foreground: neutral },
     ]
     const data = {
       base: dark ? 'vs-dark' : 'vs',
@@ -137,20 +157,20 @@
         'scrollbarSlider.hoverBackground': gufaHexAlpha(fg, 0.26),
         'scrollbarSlider.activeBackground': gufaHexAlpha(fg, 0.34),
         'minimap.background': gufaHex(bg),
-        'diffEditor.insertedTextBackground': dark ? '#2ea04399' : '#3fb95099',
-        'diffEditor.removedTextBackground': dark ? '#f8514999' : '#d1242f99',
-        'diffEditor.insertedLineBackground': dark ? '#2ea04373' : '#3fb95073',
-        'diffEditor.removedLineBackground': dark ? '#f8514973' : '#d1242f73',
-        'diffEditorGutter.insertedLineBackground': dark ? '#3fb950cc' : '#3fb950cc',
-        'diffEditorGutter.removedLineBackground': dark ? '#f85149cc' : '#d1242fcc',
-        'diffEditor.insertedTextBorder': '#3fb950',
-        'diffEditor.removedTextBorder': '#f85149',
-        'diffEditor.diagonalFill': dark ? '#333733' : '#e4e4e4',
-        'diffEditorOverview.insertedForeground': '#3fb950ee',
-        'diffEditorOverview.removedForeground': '#f85149ee',
-        'editorGutter.addedBackground': '#2ea043',
-        'editorGutter.deletedBackground': '#f85149',
-        'editorGutter.modifiedBackground': '#c19a49',
+        'diffEditor.insertedTextBackground': diffAddedText,
+        'diffEditor.removedTextBackground': diffRemovedText,
+        'diffEditor.insertedLineBackground': diffAddedLine,
+        'diffEditor.removedLineBackground': diffRemovedLine,
+        'diffEditorGutter.insertedLineBackground': diffAddedGutter,
+        'diffEditorGutter.removedLineBackground': diffRemovedGutter,
+        'diffEditor.insertedTextBorder': diffAddedBorder,
+        'diffEditor.removedTextBorder': diffRemovedBorder,
+        'diffEditor.diagonalFill': diffDiagonal,
+        'diffEditorOverview.insertedForeground': gufaHexAlpha(addedTint, 0.78),
+        'diffEditorOverview.removedForeground': gufaHexAlpha(removedTint, 0.78),
+        'editorGutter.addedBackground': gufaHex(addedTint),
+        'editorGutter.deletedBackground': gufaHex(removedTint),
+        'editorGutter.modifiedBackground': dark ? '#c19a49' : '#8f6200',
         'editorStickyScroll.background': gufaHex(bg),
         'editorStickyScrollHover.background': gufaHex(layer2),
       },

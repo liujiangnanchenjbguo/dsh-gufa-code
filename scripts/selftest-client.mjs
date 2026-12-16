@@ -304,6 +304,37 @@ if (windowStub.__GUFA_CODE__?.G?.paletteStore !== undefined) {
   })
   check('skin monaco theme light generated', lightSkin !== null && lightSkin.data.base === 'vs' && lightSkin.data.colors['editor.background'] === '#f8f8f4')
   check('skin monaco theme rejects empty palette', internals.skinMonacoTheme(null) === null && internals.skinMonacoTheme({}) === null)
+
+  /* diff 配色：低饱和、由当前 palette 底色混出的不透明色；注释/语法在色块上仍 >= 4.5:1。 */
+  const rgbOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+  const luminance = (hex) => {
+    const rgb = rgbOf(hex).map((value) => value / 255)
+    const lin = rgb.map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+  }
+  const contrast = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+  const diffBgKeys = [
+    'diffEditor.insertedLineBackground', 'diffEditor.removedLineBackground',
+    'diffEditor.insertedTextBackground', 'diffEditor.removedTextBackground',
+    'diffEditorGutter.insertedLineBackground', 'diffEditorGutter.removedLineBackground',
+  ]
+  for (const [label, skin] of [['dark', darkSkin], ['light', lightSkin]]) {
+    const colors = skin.data.colors
+    check(`${label} diff fills are opaque low-chroma mix colors`, diffBgKeys.every((key) => /^#[0-9a-f]{6}$/i.test(colors[key] ?? '')), JSON.stringify(Object.fromEntries(diffBgKeys.map((key) => [key, colors[key]]))))
+    check(`${label} diff row and word fill levels differ`, colors['diffEditor.insertedLineBackground'] !== colors['diffEditor.insertedTextBackground'] && colors['diffEditor.removedLineBackground'] !== colors['diffEditor.removedTextBackground'])
+    const backgrounds = diffBgKeys.map((key) => colors[key])
+    const worst = skin.data.rules
+      .filter((rule) => typeof rule.foreground === 'string' && /^#[0-9a-f]{6}$/i.test(rule.foreground))
+      .map((rule) => ({ token: rule.token, foreground: rule.foreground, min: Math.min(...backgrounds.map((bg) => contrast(rule.foreground, bg))) }))
+      .sort((a, b) => a.min - b.min)[0]
+    check(`${label} syntax/comment tokens keep >=4.5:1 on all diff fills`, worst !== undefined && worst.min >= 4.5, JSON.stringify(worst))
+  }
+  const styleText = styleTags[0]?.textContent ?? ''
+  check('diff CSS no longer forces saturated red/green !important fills', !styleText.includes('rgba(46,160,67,0.42)!important') && !styleText.includes('rgba(248,81,73,0.42)!important') && !styleText.includes('.line-insert{background-color:rgba'))
+  check('diff chars keep only radius styling in CSS', styleText.includes('.gufa-root .monaco-diff-editor .char-insert,') && styleText.includes('border-radius:2px}'))
 }
 
 /* ── 梁圣皮肤背景读取（皮肤 DOM/样式 → IDE 背景层） ─────────────────────── */
