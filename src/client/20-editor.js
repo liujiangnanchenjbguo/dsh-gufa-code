@@ -684,8 +684,8 @@ const GUFA_LINT_ENABLED = true
       /* 滚动相关的额外渲染关掉：sticky scroll / 常驻 overview ruler 已单独处理 */
       stickyScroll: { enabled: false },
       fontSize: 13,
-      lineHeight: 20,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+      lineHeight: 22,
+      fontFamily: '"SF Mono", "JetBrains Mono", "Fira Code", Consolas, "Liberation Mono", Menlo, Courier, "PingFang SC", "Microsoft YaHei", "Maple Mono CN", monospace',
       autoIndent: 'full',
       autoClosingBrackets: 'languageDefined',
       autoClosingQuotes: 'languageDefined',
@@ -1953,9 +1953,9 @@ const GUFA_LINT_ENABLED = true
           renderOverviewRuler: true,
           overviewRulerLanes: 1,
           overviewRulerBorder: false,
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+          fontFamily: '"SF Mono", "JetBrains Mono", "Fira Code", Consolas, "Liberation Mono", Menlo, Courier, "PingFang SC", "Microsoft YaHei", "Maple Mono CN", monospace',
           fontSize: 12.5,
-          lineHeight: 1.15,
+          lineHeight: 1.5,
           scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
         })
         instance.setModel({ original: originalModel, modified: modifiedModel })
@@ -2176,7 +2176,7 @@ const GUFA_LINT_ENABLED = true
     /* ── 渲染 ───────────────────────────────────────────────────────── */
     let emptyState = null
     if (activeTab === null) {
-      emptyState = h(G.Empty, { icon: 'seal', title: G.t('editor.noFile'), hint: G.t('editor.noFileHint') })
+      emptyState = h(G.Empty, { title: G.t('editor.noFile'), hint: G.t('editor.noFileHint') })
     } else if (activeTab.binary === true) {
       emptyState = h(G.Empty, { icon: 'file', title: G.t('editor.binary') })
     } else if (activeTab.tooLarge === true) {

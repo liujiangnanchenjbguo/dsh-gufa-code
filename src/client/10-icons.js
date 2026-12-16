@@ -180,7 +180,7 @@ G.PanelIcon = function PanelIcon(props) {
       title: G.t('panel.label'),
       role: 'img',
       'aria-label': G.t('panel.label'),
-      style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', filter: active ? 'drop-shadow(0 0 5px color-mix(in srgb, #c0392b 55%, transparent))' : undefined },
+      style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', filter: active ? 'drop-shadow(0 0 5px color-mix(in srgb, rgba(255,255,255,0.45) 100%, transparent))' : undefined },
       onClick: (event) => {
         event.preventDefault()
         event.stopPropagation()

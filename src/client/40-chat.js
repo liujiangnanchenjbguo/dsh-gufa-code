@@ -113,7 +113,7 @@ const GUFA_CHAT_CSS = `
 .gufa-chat-context-label{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--gufa-text-dim)}
 .gufa-chat-chip{display:inline-flex;align-items:center;gap:5px;max-width:210px;height:21px;padding:0 8px;border-radius:11px;
   border:1px dashed var(--gufa-border-strong);background:transparent;color:var(--gufa-text-dim);font-size:11px;cursor:pointer}
-.gufa-chat-chip:hover{border-color:var(--gufa-accent);color:var(--gufa-text)}
+.gufa-chat-chip:hover{border-color:rgba(255,255,255,0.45);color:var(--gufa-text)}
 .gufa-chat-chip[data-on]{border-style:solid;color:var(--gufa-text);
   border-color:color-mix(in srgb,var(--gufa-accent) 52%,transparent);
   background:color-mix(in srgb,var(--gufa-accent) 10%,transparent)}
@@ -122,7 +122,7 @@ const GUFA_CHAT_CSS = `
 .gufa-chat-quick{display:flex;gap:5px;flex-wrap:wrap}
 .gufa-chat-quick-btn{height:23px;padding:0 9px;border-radius:6px;border:1px solid var(--gufa-border);
   background:var(--gufa-layer2);color:var(--gufa-text-dim);font-size:11px;cursor:pointer;white-space:nowrap}
-.gufa-chat-quick-btn:hover:not(:disabled){border-color:var(--gufa-accent);color:var(--gufa-text)}
+.gufa-chat-quick-btn:hover:not(:disabled){border-color:rgba(255,255,255,0.45);color:var(--gufa-text)}
 .gufa-chat-quick-btn:disabled{opacity:.45;cursor:default}
 .gufa-chat-notice{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;font-size:11px;
   color:var(--dsw-alias-state-error-primary);
@@ -136,7 +136,7 @@ const GUFA_CHAT_CSS = `
 .gufa-chat-input{flex:1 1 auto;min-width:0;min-height:34px;max-height:168px;resize:none;padding:8px 10px;border-radius:8px;
   border:1px solid var(--gufa-border-strong);background:var(--gufa-bg);color:var(--gufa-text);
   font:inherit;font-size:12.5px;line-height:1.5;outline:none}
-.gufa-chat-input:focus{border-color:var(--gufa-accent)}
+.gufa-chat-input:focus{border-color:rgba(255,255,255,0.55)}
 .gufa-chat-input::placeholder{color:var(--gufa-text-dim)}
 .gufa-chat-send{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:8px;flex:0 0 auto;
   border:1px solid var(--gufa-accent);background:var(--gufa-accent);color:#fff;font-size:12px;cursor:pointer}

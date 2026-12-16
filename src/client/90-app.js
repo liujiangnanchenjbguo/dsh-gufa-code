@@ -335,7 +335,8 @@ G.GufaApp = function GufaApp(props) {
     return {
       view: typeof saved.view === 'string' ? saved.view : 'explorer',
       chatOpen: saved.chatOpen !== false,
-      terminalOpen: saved.terminalOpen === true,
+      /* 默认不打开下方终端：不读持久化，每次进入都从关闭开始（用户按 ⌘J 或点活动栏即可打开） */
+      terminalOpen: false,
       sidebarOpen: saved.sidebarOpen !== false,
     }
   })
@@ -3108,7 +3109,7 @@ G.GufaApp = function GufaApp(props) {
                 'div',
                 { className: 'gufa-editor-host' },
                 activeTab === null
-                  ? h(G.Empty, { icon: 'seal', title: t('editor.noFile'), hint: t('editor.noFileHint') })
+                  ? h(G.Empty, { title: t('editor.noFile'), hint: t('editor.noFileHint') })
                   : activeTab.kind === 'graph'
                     ? h(G.GitGraphView, {
                         root: project?.root ?? null,

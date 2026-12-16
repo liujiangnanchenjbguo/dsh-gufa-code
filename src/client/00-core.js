@@ -1694,7 +1694,7 @@ html[data-platform=darwin][data-fullscreen] .gufa-titlebar{height:44px;padding-l
 .gufa-moyu-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 12px;border-radius:8px;
   border:1px solid var(--gufa-border-strong);background:color-mix(in srgb, var(--gufa-accent) 14%, transparent);
   color:var(--gufa-text);font-size:12px;font-weight:600;letter-spacing:1px;cursor:pointer;white-space:nowrap}
-.gufa-moyu-btn:hover{background:color-mix(in srgb, var(--gufa-accent) 24%, transparent);border-color:var(--gufa-accent)}
+.gufa-moyu-btn:hover{background:color-mix(in srgb, rgba(255,255,255,0.24) 100%, transparent);border-color:rgba(255,255,255,0.45)}
 .gufa-moyu-btn:disabled{opacity:.55;cursor:default}
 /* 退出摸鱼按钮（原「返回经典模式」位置） */
 .gufa-moyu-exit{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 14px;border-radius:8px;
@@ -1731,7 +1731,7 @@ html[data-platform=darwin][data-fullscreen] .gufa-titlebar{height:44px;padding-l
   display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
 .gufa-activity-btn:hover{background:var(--gufa-hover);color:var(--gufa-text)}
 .gufa-activity-btn[data-active]{background:var(--gufa-active);color:var(--gufa-text)}
-.gufa-activity-btn[data-active]:before{content:"";position:absolute;left:-5px;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--gufa-accent)}
+.gufa-activity-btn[data-active]:before{content:"";position:absolute;left:-5px;top:9px;bottom:9px;width:3px;border-radius:2px;background:rgba(255,255,255,0.5)}
 .gufa-activity-fill{flex:1 1 auto}
 .gufa-sidepanel{flex:0 0 auto;display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--gufa-border);background:var(--gufa-bg)}
 .gufa-panel-head{display:flex;align-items:center;gap:6px;height:34px;padding:0 6px 0 12px;flex:0 0 auto;
@@ -1745,7 +1745,7 @@ html[data-platform=darwin][data-fullscreen] .gufa-titlebar{height:44px;padding-l
 .gufa-iconbtn:disabled{opacity:.4;cursor:default}
 .gufa-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:7px;cursor:pointer;
   border:1px solid var(--gufa-border-strong);background:var(--gufa-layer2);color:var(--gufa-text);font-size:12px;white-space:nowrap}
-.gufa-btn:hover{border-color:var(--gufa-accent);color:var(--gufa-text)}
+.gufa-btn:hover{border-color:rgba(255,255,255,0.45);color:var(--gufa-text)}
 .gufa-btn[data-primary]{background:var(--gufa-accent);border-color:var(--gufa-accent);color:#fff}
 .gufa-btn[data-primary]:hover{background:color-mix(in srgb, var(--gufa-accent) 86%, #000)}
 .gufa-btn:disabled{opacity:.5;cursor:default}
@@ -1758,11 +1758,11 @@ html[data-platform=darwin][data-fullscreen] .gufa-titlebar{height:44px;padding-l
 .gufa-tab{display:flex;align-items:center;gap:7px;padding:0 8px 0 12px;border:0;border-right:1px solid var(--gufa-border);
   background:transparent;color:var(--gufa-text-dim);cursor:pointer;font-size:12px;white-space:nowrap;max-width:220px;flex:0 0 auto}
 .gufa-tab:hover{background:var(--gufa-hover)}
-.gufa-tab[data-active]{background:var(--gufa-bg);color:var(--gufa-text);box-shadow:inset 0 2px 0 var(--gufa-accent)}
+.gufa-tab[data-active]{background:var(--gufa-bg);color:var(--gufa-text);box-shadow:inset 0 2px 0 rgba(255,255,255,0.5)}
 .gufa-tab-name{overflow:hidden;text-overflow:ellipsis}
 /* VS Code 式「临时打开/预览」标签：斜体；双击/编辑后转正体 */
 .gufa-tab[data-preview] .gufa-tab-name{font-style:italic}
-.gufa-tab-dot{width:7px;height:7px;border-radius:50%;background:var(--gufa-accent);flex:0 0 auto}
+.gufa-tab-dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,0.7);flex:0 0 auto}
 .gufa-tab-close{width:18px;height:18px;border:0;border-radius:4px;background:transparent;color:inherit;cursor:pointer;
   display:flex;align-items:center;justify-content:center;opacity:.65;flex:0 0 auto}
 .gufa-tab-close:hover{background:var(--gufa-active);opacity:1}
@@ -1770,7 +1770,7 @@ html[data-platform=darwin][data-fullscreen] .gufa-titlebar{height:44px;padding-l
   border-bottom:1px solid var(--gufa-border);overflow:hidden;white-space:nowrap}
 .gufa-breadcrumb b{font-weight:500;color:var(--gufa-text)}
 .gufa-editor-host{flex:1 1 auto;position:relative;min-height:0;min-width:0;overflow:hidden}
-.gufa-def-link{text-decoration:underline;text-decoration-color:var(--gufa-accent);text-decoration-thickness:1px;text-underline-offset:2px;cursor:pointer}
+.gufa-def-link{text-decoration:underline;text-decoration-color:rgba(255,255,255,0.45);text-decoration-thickness:1px;text-underline-offset:2px;cursor:pointer}
 /* Cmd 悬停：只变正经链接蓝，不下划线、不弹框 */
 .gufa-def-link-color{color:#4aa8ff!important;text-decoration:none!important;cursor:pointer}
 .monaco-editor.gufa-def-hover .view-lines{cursor:pointer}
@@ -1790,10 +1790,10 @@ html[data-platform=darwin][data-fullscreen] .gufa-titlebar{height:44px;padding-l
 .gufa-status-fill{flex:1 1 auto}
 .gufa-splitter{flex:0 0 5px;cursor:col-resize;background:transparent;position:relative;z-index:2}
 .gufa-splitter:after{content:"";position:absolute;top:0;bottom:0;left:2px;width:1px;background:var(--gufa-border)}
-.gufa-splitter:hover:after,.gufa-splitter[data-dragging]:after{background:var(--gufa-accent);width:2px;left:1.5px}
+.gufa-splitter:hover:after,.gufa-splitter[data-dragging]:after{background:rgba(255,255,255,0.35);width:2px;left:1.5px}
 .gufa-hsplitter{flex:0 0 5px;cursor:row-resize;position:relative}
 .gufa-hsplitter:after{content:"";position:absolute;left:0;right:0;top:2px;height:1px;background:var(--gufa-border)}
-.gufa-hsplitter:hover:after{background:var(--gufa-accent);height:2px;top:1.5px}
+.gufa-hsplitter:hover:after{background:rgba(255,255,255,0.35);height:2px;top:1.5px}
 .gufa-tree{display:flex;flex-direction:column;padding:4px 0}
 .gufa-tree-row{display:flex;align-items:center;gap:5px;height:24px;padding:0 8px 0 8px;border:0;background:transparent;
   color:var(--gufa-text);cursor:pointer;text-align:left;font-size:12.5px;white-space:nowrap;min-width:0;width:100%}
@@ -1809,7 +1809,7 @@ html[data-platform=darwin][data-fullscreen] .gufa-titlebar{height:44px;padding-l
 /* ── 搜索面板（全局文本搜索） ───────────────────────────────────────── */
 .gufa-search-bar{display:flex;flex-direction:column;gap:6px;padding:6px 8px;border-bottom:1px solid var(--gufa-border);flex:0 0 auto}
 .gufa-search-input-wrap{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--gufa-border);background:var(--gufa-layer2);color:var(--gufa-text-dim)}
-.gufa-search-input-wrap:focus-within{border-color:var(--gufa-accent)}
+.gufa-search-input-wrap:focus-within{border-color:rgba(255,255,255,0.55)}
 .gufa-search-input{flex:1 1 auto;min-width:0;height:100%;border:0;background:transparent;color:var(--gufa-text);font-size:12px;outline:none}
 .gufa-search-input::placeholder{color:var(--gufa-text-dim)}
 .gufa-search-toggles{display:flex;align-items:center;gap:5px;min-height:22px}
@@ -1831,7 +1831,7 @@ html[data-platform=darwin][data-fullscreen] .gufa-titlebar{height:44px;padding-l
 .gufa-search-replace-row{margin-top:0}
 .gufa-search-actions{display:flex;align-items:center;gap:6px;margin-top:6px}
 .gufa-search-action{height:24px;padding:0 9px;border-radius:6px;border:1px solid var(--gufa-border);background:var(--gufa-layer2);color:var(--gufa-text);font-size:11.5px;cursor:pointer}
-.gufa-search-action:hover:not(:disabled){border-color:var(--gufa-accent)}
+.gufa-search-action:hover:not(:disabled){border-color:rgba(255,255,255,0.45)}
 .gufa-search-action:disabled{opacity:.5;cursor:default}
 .gufa-search-action[data-primary]{background:var(--gufa-accent);border-color:var(--gufa-accent);color:#fff}
 .gufa-search-confirm{margin:6px 8px 0;padding:7px 9px;border-radius:7px;border:1px solid var(--gufa-accent);background:color-mix(in srgb, var(--gufa-accent) 12%, transparent);font-size:11.5px;line-height:1.55;color:var(--gufa-text)}
@@ -1849,7 +1849,7 @@ html[data-platform=darwin][data-fullscreen] .gufa-titlebar{height:44px;padding-l
 .gufa-search-filter{display:flex;flex-direction:column;gap:3px;margin-top:5px}
 .gufa-search-filter-label{font-size:10.5px;color:var(--gufa-text-dim)}
 .gufa-search-filter-input{width:100%;height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--gufa-border);background:var(--gufa-layer2);color:var(--gufa-text);font-size:11.5px;outline:none}
-.gufa-search-filter-input:focus{border-color:var(--gufa-accent)}
+.gufa-search-filter-input:focus{border-color:rgba(255,255,255,0.55)}
 .gufa-search-filter-input::placeholder{color:var(--gufa-text-dim)}
 .gufa-search-summarybar{display:flex;align-items:center;gap:8px}
 .gufa-search-summarybar .gufa-search-summary{flex:1 1 auto;margin-left:0}
@@ -1868,11 +1868,11 @@ html[data-platform=darwin][data-fullscreen] .gufa-titlebar{height:44px;padding-l
 .gufa-row{display:flex;align-items:center;gap:8px;min-width:0}
 .gufa-input{width:100%;min-width:0;height:28px;padding:0 9px;border-radius:7px;border:1px solid var(--gufa-border-strong);
   background:var(--gufa-layer);color:var(--gufa-text);font:inherit;font-size:12px;outline:none}
-.gufa-input:focus{border-color:var(--gufa-accent)}
+.gufa-input:focus{border-color:rgba(255,255,255,0.55)}
 .gufa-input::placeholder{color:var(--gufa-text-dim)}
 .gufa-textarea{width:100%;min-height:64px;resize:vertical;padding:7px 9px;border-radius:7px;border:1px solid var(--gufa-border-strong);
   background:var(--gufa-layer);color:var(--gufa-text);font:inherit;font-size:12px;outline:none}
-.gufa-textarea:focus{border-color:var(--gufa-accent)}
+.gufa-textarea:focus{border-color:rgba(255,255,255,0.55)}
 .gufa-git-change{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;cursor:pointer;border-radius:6px;min-width:0}
 .gufa-git-change:hover{background:var(--gufa-hover)}
 .gufa-git-status{width:15px;flex:0 0 auto;text-align:center;font-weight:700;font-size:11px;color:var(--gufa-accent)}
@@ -2009,7 +2009,7 @@ html[data-gufa-ide] .liang-skin-backdrop{display:none!important}
 .gufa-error-banner{display:flex;align-items:center;gap:8px;margin:8px 10px;padding:8px 10px;border-radius:8px;font-size:12px;
   border:1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, transparent);
   background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);color:var(--dsw-alias-state-error-primary)}
-.gufa-spinner{width:14px;height:14px;border-radius:50%;border:2px solid var(--gufa-border-strong);border-top-color:var(--gufa-accent);
+.gufa-spinner{width:14px;height:14px;border-radius:50%;border:2px solid var(--gufa-border-strong);border-top-color:rgba(255,255,255,0.75);
   animation:gufa-spin .7s linear infinite;flex:0 0 auto}
 @keyframes gufa-spin{to{transform:rotate(360deg)}}
 .gufa-modal-backdrop{position:absolute;inset:0;background:color-mix(in srgb, #000 42%, transparent);display:flex;align-items:center;
@@ -2026,9 +2026,9 @@ html[data-gufa-ide] .liang-skin-backdrop{display:none!important}
 .gufa-more-entry:hover{background:var(--dsw-alias-interactive-bg-hover, var(--gufa-hover))}
 .gufa-more-entry-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 经典模式聊天右上角工具区的「古法编程」入口：只加一个显眼边框，其余保持原生 link 样式 */
-.gufa-header-entry{min-height:28px;flex:none;display:inline-flex;align-items:center;padding:3px 9px;border:1.5px solid var(--gufa-accent, #b13a2b);border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary, var(--gufa-text-dim));font:500 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer;white-space:nowrap;transition:background .15s ease,color .15s ease}
+.gufa-header-entry{min-height:28px;flex:none;display:inline-flex;align-items:center;padding:3px 9px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary, var(--gufa-text-dim));font:500 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer;white-space:nowrap;transition:background .15s ease,color .15s ease}
 .gufa-header-entry:hover{color:var(--dsw-alias-label-primary, var(--gufa-text));background:var(--dsw-alias-interactive-bg-hover, var(--gufa-hover))}
-.gufa-header-entry:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--gufa-accent));outline-offset:2px}
+.gufa-header-entry:focus-visible{outline:2px solid var(--dsw-focus-ring-color, rgba(255,255,255,0.6));outline-offset:2px}
 .gufa-header-entry-label{white-space:nowrap}
 .gufa-menu{position:absolute;z-index:2147483000;min-width:150px;padding:5px;border-radius:9px;border:1px solid var(--gufa-border-strong);
   background:var(--gufa-solid-overlay-bg);box-shadow:0 12px 30px color-mix(in srgb, #000 28%, transparent)}

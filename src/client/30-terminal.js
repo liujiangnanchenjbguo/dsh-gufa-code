@@ -812,9 +812,9 @@ function GufaTerminalView(props) {
           convertEol: false,
           cursorBlink: true,
           cursorStyle: 'bar',
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+          fontFamily: '"Maple Mono CN", "SF Mono", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace',
           fontSize: 12.5,
-          lineHeight: 1.15,
+          lineHeight: 1.5,
           scrollback: 5000,
           theme: gufaTermTheme(themeRef.current, paletteRef.current),
         })
@@ -1055,7 +1055,7 @@ function GufaTerminalView(props) {
     if (pinned) node.scrollTop = node.scrollHeight
   }, [output])
 
-  const monoFont = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace'
+  const monoFont = '"Maple Mono CN", "SF Mono", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace'
   const fallbackTheme = gufaTermTheme(props.theme, palette)
   /* 终端背景由外层 .gufa-termpane 统一提供（和编辑器区域同一套透明度规则） */
   const shellBackground = 'transparent'
