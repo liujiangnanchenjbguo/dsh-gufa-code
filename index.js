@@ -38,7 +38,7 @@ function hostSignature() {
 }
 
 export const name = 'dsh-gufa-code'
-export const inject = ['webServer', 'connection']
+export const inject = ['webServer', 'connection', 'connection.authentication']
 
 /** @param {import('@deepseek-ai/cordis').Context} ctx */
 export function apply(ctx) {

@@ -19,7 +19,7 @@
 import { appendFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { WebSocketServer } from 'ws'
-import { ApiError, parseWsJson, wsJson } from './context.js'
+import { ApiError, connectionRejection, parseWsJson, wsJson } from './context.js'
 import {
   clampInteger,
   DEFAULT_COLS,
@@ -871,7 +871,7 @@ export function register(router, env) {
             let authorized = ticketValid(ticket)
             if (!authorized) {
               try {
-                authorized = env.ctx.connection.requestRejection(req) === undefined
+                authorized = connectionRejection(env.ctx.connection, req) === undefined
               } catch {
                 authorized = false
               }

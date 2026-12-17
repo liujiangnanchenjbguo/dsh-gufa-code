@@ -7,7 +7,8 @@
  *   GET  /gufa-code/asset/<prefix>/<path>  静态资产（Monaco / xterm）
  *   WS   /gufa-code/ws/<path>      终端等长连接
  *
- * 鉴权复用 Harness 的 connection 服务（requestRejection），是本机已登录浏览器才能用。
+ * 鉴权复用 Harness 的 connection 服务：旧版用 requestRejection(req)，0.3.x 用 admit(request)；
+ * 两者由 connectionRejection() 统一包装，未登录/异源请求一律拒绝。
  */
 import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
@@ -74,10 +75,35 @@ export function sendError(res, error) {
 
 /** 复用 Harness 鉴权与 Host/Origin 围栏。返回 true 表示放行。 */
 export function authorize(req, res, connection) {
-  const rejection = connection.requestRejection(req)
+  const rejection = connectionRejection(connection, req)
   if (rejection === undefined) return true
   send(res, rejection, { ok: false, error: { code: rejection === 401 ? 'unauthorized' : 'forbidden', message: 'unauthorized' } })
   return false
+}
+
+/**
+ * 兼容旧版 requestRejection(req) 与新版 admit({ headers, method, url, socket })。
+ * 返回 undefined 表示放行，否则返回 HTTP 拒绝状态码。鉴权失败时拒绝（fail closed）。
+ */
+export function connectionRejection(connection, req) {
+  if (connection === null || connection === undefined) return 403
+  try {
+    if (typeof connection.requestRejection === 'function') return connection.requestRejection(req)
+    if (typeof connection.admit === 'function') {
+      const answer = connection.admit({
+        headers: req.headers ?? {},
+        method: req.method,
+        url: req.url,
+        socket: req.socket,
+      })
+      if (answer !== null && typeof answer === 'object' && typeof answer.rejection === 'number') return answer.rejection
+      if (answer !== null && typeof answer === 'object' && answer.peer !== undefined) return undefined
+      return 403
+    }
+  } catch {
+    return 403
+  }
+  return 403
 }
 
 /** 仅允许本机来源（终端等敏感长连接额外收紧）。 */
@@ -359,7 +385,7 @@ export function createRouter(ctx) {
       ctx.effect(() => ctx.webServer.registerUpgrade({
         path: '/gufa-code/ws',
         handler: async (req, socket, head) => {
-          if (ctx.connection.requestRejection(req) !== undefined || !localRequestAllowed(req)) {
+          if (connectionRejection(ctx.connection, req) !== undefined || !localRequestAllowed(req)) {
             socket.destroy()
             return
           }
