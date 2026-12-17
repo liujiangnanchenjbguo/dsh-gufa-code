@@ -34,7 +34,8 @@ const React = {
   Fragment,
   createElement,
   useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
-  useEffect: () => {},
+  // 真实 React 在提交阶段执行 effect；默认不执行，GufaApp 回归用例会显式 run 收集到的 effect。
+  useEffect: (fn) => { if (Array.isArray(React.captureEffects)) React.captureEffects.push(fn) },
   useLayoutEffect: () => {},
   useRef: (value) => ({ current: value }),
   useMemo: (factory) => factory(),
@@ -147,6 +148,7 @@ const ctx = {
     return () => {}
   },
 }
+check('keeps static inject compatible with older DSH', Array.isArray(plugin.inject) && plugin.inject.length === 0, JSON.stringify(plugin.inject))
 plugin.apply(ctx)
 
 const mainPanel = registrations.find((item) => item.options.name === 'main')
@@ -215,6 +217,70 @@ try {
   check('render body: GufaApp', true)
 } catch (error) {
   check('render body: GufaApp', false, error instanceof Error ? `${error.message}\n${error.stack}` : String(error))
+}
+
+/* ── GufaApp 会话状态 effect：兼容旧版属性路径与新版独立服务，缺失时降级 ───── */
+{
+  /* mainPanel.component 是 MainRedirect，不是 GufaApp；直接调用 GufaApp 才能收集它的 effect。 */
+  const effects = []
+  React.captureEffects = effects
+  try {
+    G.GufaApp({ useSessions: () => null, usePanelInfo: () => ({ activePanelId: 'gufa-code' }) })
+  } finally {
+    delete React.captureEffects
+  }
+  check('GufaApp registers effects', effects.length > 0, String(effects.length))
+
+  /* 先找到“会话状态”effect：它能接受注入的 status（旧版 uiSession 上的属性或新版独立服务）并订阅。 */
+  let found = null
+  for (const effect of effects) {
+    const status = { getSnapshot: () => new Map(), subscribe: () => () => {} }
+    let subscribed = false
+    status.subscribe = () => { subscribed = true; return () => {} }
+    const savedGet = ctx.get
+    ctx.get = (name) => {
+      if (name === 'uiSession') return { sessionStatus: status }
+      if (name === 'uiSession.sessionStatus') return undefined
+      return savedGet(name)
+    }
+    try { effect() } catch { /* 其他 effect 依赖测试环境，忽略 */ }
+    ctx.get = savedGet
+    if (subscribed === true) { found = effect; break }
+  }
+  check('GufaApp subscribes to legacy uiSession.sessionStatus', found !== null)
+
+  if (found !== null) {
+    /* 新版 0.3：独立服务通过 ctx.get('uiSession.sessionStatus') 读取；旧属性路径的读取应抛 without inject。 */
+    const nextStatus = { getSnapshot: () => new Map(), subscribe: () => () => {} }
+    let nextSubscribed = false
+    nextStatus.subscribe = () => { nextSubscribed = true; return () => {} }
+    const savedGet = ctx.get
+    ctx.get = (name) => {
+      if (name === 'uiSession.sessionStatus') return nextStatus
+      if (name === 'uiSession') return { get sessionStatus() { throw new Error('cannot get property "uiSession.sessionStatus" without inject') } }
+      return savedGet(name)
+    }
+    let nextThrew = null
+    try { found() } catch (error) { nextThrew = error } finally { ctx.get = savedGet }
+    check('GufaApp uses standalone uiSession.sessionStatus service', nextSubscribed === true && nextThrew === null, nextThrew instanceof Error ? nextThrew.message : String(nextThrew))
+
+    /* 服务全缺失或访问抛错：effect 必须自行降级，不能冒泡导致 IDE 崩溃。 */
+    let threw = null
+    try {
+      ctx.get = (name) => {
+        if (name === 'uiSession' || name === 'uiSession.sessionStatus') {
+          throw new Error('cannot get property "uiSession.sessionStatus" without inject')
+        }
+        return savedGet(name)
+      }
+      found()
+    } catch (error) {
+      threw = error
+    } finally {
+      ctx.get = savedGet
+    }
+    check('session status effect degrades when status access throws', threw === null, threw instanceof Error ? threw.message : String(threw))
+  }
 }
 
 /* ── 组件引用检查：h(SomeComponent) 必须是本文件的函数声明或 G.* 挂载 ───────── */

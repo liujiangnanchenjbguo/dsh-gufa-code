@@ -13682,8 +13682,25 @@ G.GufaApp = function GufaApp(props) {
   const [sessionStatuses, setSessionStatuses] = useState(() => new Map())
   const [sessionStatusReady, setSessionStatusReady] = useState(false)
   useEffect(() => {
-    const ui = G.ctx === null || G.ctx === undefined ? undefined : G.ctx.get('uiSession')
-    const source = ui?.sessionStatus
+    /* 会话状态是可选能力：DSH 0.3 起拆成独立的 uiSession.sessionStatus 服务，
+     * 旧版则挂在 uiSession.sessionStatus 上。用 ctx.get() 按需读取，两种形态都兼容。
+     * 服务缺失、未注入或尚未激活时降级为 idle，不能拖垮整个 IDE。 */
+    let source
+    try {
+      const ctx = G.ctx
+      if (ctx !== null && ctx !== undefined) {
+        const status = typeof ctx.get === 'function' ? ctx.get('uiSession.sessionStatus') : undefined
+        if (status !== undefined && status !== null && typeof status.getSnapshot === 'function') {
+          source = status
+        } else {
+          const ui = ctx.get('uiSession')
+          const legacy = ui?.sessionStatus
+          if (legacy !== undefined && legacy !== null && typeof legacy.getSnapshot === 'function') source = legacy
+        }
+      }
+    } catch {
+      source = undefined
+    }
     if (source === undefined || source === null || typeof source.getSnapshot !== 'function') return undefined
     setSessionStatusReady(true)
     const sync = () => {
