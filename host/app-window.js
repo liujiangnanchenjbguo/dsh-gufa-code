@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { ApiError } from './context.js'
+import { ApiError, authenticatedUrlOf } from './context.js'
 import { floatBinaryCandidates } from './float-platform.js'
 
 const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -41,12 +41,14 @@ export async function newWindow(body, env) {
   const binary = floatBinaryPath()
   if (binary === null) throw new ApiError('missing-helper', '实例窗口 helper 未构建（desktop/float/bin）', 500)
   const webServer = env.ctx.get('webServer')
-  const connection = env.ctx.get('connection')
-  if (webServer === undefined || webServer === null || connection === undefined || connection === null || typeof connection.authenticatedUrl !== 'function') {
+  if (webServer === undefined || webServer === null) {
     throw new ApiError('unavailable', '当前 Host 不提供 Web 服务地址，无法打开实例窗口', 500)
   }
   const base = `${webServer.protocol}//127.0.0.1:${String(webServer.port)}`
-  const authUrl = connection.authenticatedUrl(`${base}/`)
+  const authUrl = authenticatedUrlOf(env.ctx, `${base}/`)
+  if (authUrl === null) {
+    throw new ApiError('unavailable', '当前 Host 不提供登录入口 URL，无法打开实例窗口', 500)
+  }
   const fullscreen = body !== null && typeof body === 'object' && body.fullscreen === true
   const payload = JSON.stringify({
     full: true,

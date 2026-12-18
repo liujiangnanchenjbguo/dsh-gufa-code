@@ -7,7 +7,8 @@
  *   GET  /gufa-code/asset/<prefix>/<path>  静态资产（Monaco / xterm）
  *   WS   /gufa-code/ws/<path>      终端等长连接
  *
- * 鉴权复用 Harness 的 connection 服务（requestRejection），是本机已登录浏览器才能用。
+ * 鉴权复用 Harness 的 connection 服务：旧版走 requestRejection，DSH 0.3 起 WebServer 会先按
+ * 路由 auth 策略完成准入并把 Peer 传给 handler；两种形态都要求本机已登录浏览器才能用。
  */
 import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
@@ -72,12 +73,100 @@ export function sendError(res, error) {
   send(res, known.status, { ok: false, error: { code: known.code, message: known.message } })
 }
 
+/** 取 connection 服务：真实 Cordis 用 ctx.get，旧自测的假 ctx 只有 ctx.connection。 */
+export function connectionOf(ctx) {
+  try {
+    const value = typeof ctx.get === 'function' ? ctx.get('connection') : undefined
+    if (value !== undefined && value !== null) return value
+  } catch {
+    /* ignore */
+  }
+  try {
+    return ctx.connection
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * 统一各版本 Harness 的请求准入结果。
+ * - DSH 0.3 的 WebServer 已按路由 auth 准入并把 peer 作为末尾参数传给 handler，直接放行；
+ * - 旧版 WebServer 不鉴权，需要本插件调用 connection.requestRejection；
+ * - 没有 requestRejection 的新版连接服务用 admit() 得到 { peer } 或 { rejection }。
+ * 返回 401/403/503 表示拒绝，undefined 表示放行。
+ */
+export function requestRejection(req, connection, peer) {
+  if (peer !== undefined && peer !== null) return undefined
+  if (connection === undefined || connection === null) return 503
+  try {
+    if (typeof connection.requestRejection === 'function') return connection.requestRejection(req)
+    if (typeof connection.admit === 'function') {
+      const admission = connection.admit(req)
+      if (admission === null || admission === undefined) return 401
+      if (typeof admission === 'object' && 'rejection' in admission) return admission.rejection
+      if (typeof admission === 'object' && admission.peer !== undefined && admission.peer !== null) return undefined
+      return 401
+    }
+  } catch {
+    return 401
+  }
+  return 401
+}
+
 /** 复用 Harness 鉴权与 Host/Origin 围栏。返回 true 表示放行。 */
-export function authorize(req, res, connection) {
-  const rejection = connection.requestRejection(req)
+export function authorize(req, res, connection, peer) {
+  const rejection = requestRejection(req, connection, peer)
   if (rejection === undefined) return true
-  send(res, rejection, { ok: false, error: { code: rejection === 401 ? 'unauthorized' : 'forbidden', message: 'unauthorized' } })
+  send(res, rejection, { ok: false, error: { code: rejection === 401 ? 'unauthorized' : rejection === 503 ? 'unavailable' : 'forbidden', message: rejection === 401 ? 'unauthorized' : rejection === 503 ? 'authentication unavailable' : 'forbidden' } })
   return false
+}
+
+/**
+ * 取带登录凭据的入口 URL，用于给悬浮层/实例窗口 helper 首次登录。
+ * - 旧版 connection.authenticatedUrl(baseUrl) 直接签发；
+ * - DSH 0.3 connection 不再提供它，改由 Token provider 监听 webserver/entry-url 贡献带 token 的入口。
+ */
+export function authenticatedUrlOf(ctx, baseUrl) {
+  try {
+    const connection = typeof ctx.get === 'function' ? ctx.get('connection') : undefined
+    if (connection !== undefined && connection !== null && typeof connection.authenticatedUrl === 'function') {
+      const legacy = connection.authenticatedUrl(baseUrl)
+      if (typeof legacy === 'string' && legacy !== '') return legacy
+    }
+  } catch {
+    /* 回退到 entry-url 事件 */
+  }
+  try {
+    const webServer = typeof ctx.get === 'function' ? ctx.get('webServer') : undefined
+    if (webServer === undefined || webServer === null || typeof ctx.emit !== 'function') return null
+    const entries = []
+    ctx.emit(webServer, 'webserver/entry-url', baseUrl, entries)
+    if (!Array.isArray(entries)) return null
+    const baseOrigin = new URL(baseUrl).origin
+    const urls = []
+    for (const entry of entries) {
+      if (entry === null || entry === undefined || typeof entry.url !== 'string' || entry.url === '') continue
+      try {
+        const parsed = new URL(entry.url)
+        if (parsed.origin !== baseOrigin) continue
+        urls.push(entry.url)
+      } catch {
+        /* ignore malformed entry */
+      }
+    }
+    if (urls.length === 0) return null
+    // Token provider 追加的入口带 token 查询参数，优先选它（防止混入其它相同 origin 的无凭据入口）。
+    return urls.find((value) => {
+      try {
+        const parsed = new URL(value)
+        return parsed.searchParams.has('token') || parsed.searchParams.has('access_token')
+      } catch {
+        return false
+      }
+    }) ?? urls[0]
+  } catch {
+    return null
+  }
 }
 
 /** 仅允许本机来源（终端等敏感长连接额外收紧）。 */
@@ -273,8 +362,9 @@ export function createRouter(ctx) {
       ctx.effect(() => ctx.webServer.register({
         kind: 'prefix',
         path: '/gufa-code/api',
-        handler: async (req, res) => {
-          if (!authorize(req, res, ctx.connection)) return
+        auth: 'required',
+        handler: async (req, res, peer) => {
+          if (!authorize(req, res, connectionOf(ctx), peer)) return
           if (req.method !== 'POST') return send(res, 405, { ok: false, error: { code: 'method', message: 'POST required' } })
           const url = new URL(req.url ?? '/', 'http://dsh.local')
           const name = decodeURIComponent(url.pathname.slice('/gufa-code/api/'.length))
@@ -317,8 +407,9 @@ export function createRouter(ctx) {
       ctx.effect(() => ctx.webServer.register({
         kind: 'prefix',
         path: '/gufa-code/asset',
-        handler: async (req, res) => {
-          if (!authorize(req, res, ctx.connection)) return
+        auth: 'required',
+        handler: async (req, res, peer) => {
+          if (!authorize(req, res, connectionOf(ctx), peer)) return
           if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { ok: false, error: { code: 'method', message: 'GET required' } })
           const url = new URL(req.url ?? '/', 'http://dsh.local')
           const rest = decodeURIComponent(url.pathname.slice('/gufa-code/asset/'.length))
@@ -358,8 +449,9 @@ export function createRouter(ctx) {
 
       ctx.effect(() => ctx.webServer.registerUpgrade({
         path: '/gufa-code/ws',
-        handler: async (req, socket, head) => {
-          if (ctx.connection.requestRejection(req) !== undefined || !localRequestAllowed(req)) {
+        auth: 'required',
+        handler: async (req, socket, head, peer) => {
+          if (requestRejection(req, connectionOf(ctx), peer) !== undefined || !localRequestAllowed(req)) {
             socket.destroy()
             return
           }

@@ -346,6 +346,39 @@ console.log('终端服务缺失')
   check('missing subprocess -> terminal-unavailable', code === 'terminal-unavailable', code)
 }
 
+console.log('桌面票据准入（DSH 0.3 Origin 围栏）')
+{
+  let eventName = ''
+  let eventOptions = null
+  let admit = null
+  let offCount = 0
+  const router = makeRouter()
+  const env = {
+    ctx: {
+      get: () => undefined,
+      on(name, callback, options) {
+        eventName = name
+        admit = callback
+        eventOptions = options
+        return () => { offCount += 1 }
+      },
+    },
+    projects: new ProjectRegistry(),
+  }
+  terminal.register(router, env)
+  check('registers webserver/authorize listener', eventName === 'webserver/authorize' && typeof admit === 'function')
+  check('ticket admission runs before Connection origin fence', eventOptions?.prepend === true)
+  const { ticket } = await router.methods.get('terminal.wsTicket')({}, {})
+  const req = (pathname, value) => ({ url: new URL(`http://127.0.0.1:56023${pathname}?ticket=${encodeURIComponent(value)}`) })
+  check('valid ticket allowed for desktop SSE', JSON.stringify(admit(req('/gufa-code/terminal-stream', ticket), 'anonymous')) === '{"kind":"allow"}')
+  check('valid ticket allowed for desktop WS upgrade', JSON.stringify(admit(req('/gufa-code/ws-terminal', ticket), 'anonymous')) === '{"kind":"allow"}')
+  check('invalid ticket left to default fence', admit(req('/gufa-code/terminal-stream', 'bad'), 'anonymous') === undefined)
+  check('other paths left to default fence', admit(req('/gufa-code/api/terminal.list', ticket), 'anonymous') === undefined)
+  check('required policy left to standard auth', admit(req('/gufa-code/terminal-stream', ticket), 'required') === undefined)
+  for (const dispose of router.disposers) dispose()
+  check('ticket admission disposed with router scope', offCount >= 1)
+}
+
 rmSync(sandbox, { recursive: true, force: true })
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

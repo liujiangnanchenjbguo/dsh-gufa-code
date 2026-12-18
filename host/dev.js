@@ -9,7 +9,7 @@ import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ApiError } from './context.js'
+import { ApiError, authenticatedUrlOf } from './context.js'
 import { floatBinaryCandidates, parsePowerShellWindowList, parseTasklistPids, parseWmctrlWindowList } from './float-platform.js'
 import { windowsWindowListScript } from './window-list-script.js'
 
@@ -587,12 +587,14 @@ export function register(router, env) {
       return { running: true, pid: (await listFloatPids())[0] ?? null }
     }
     const webServer = ctx.get('webServer')
-    const connection = ctx.get('connection')
-    if (webServer === undefined || webServer === null || connection === undefined || connection === null || typeof connection.authenticatedUrl !== 'function') {
+    if (webServer === undefined || webServer === null) {
       throw new ApiError('unavailable', '当前 Host 不提供 Web 服务地址，无法启动悬浮层', 500)
     }
     const base = `${webServer.protocol}//127.0.0.1:${String(webServer.port)}`
-    const authUrl = connection.authenticatedUrl(`${base}/`)
+    const authUrl = authenticatedUrlOf(ctx, `${base}/`)
+    if (authUrl === null) {
+      throw new ApiError('unavailable', '当前 Host 不提供登录入口 URL，无法启动悬浮层', 500)
+    }
     const state = body !== null && typeof body === 'object' && body.state !== null && typeof body.state === 'object' ? body.state : null
     try {
       debugLog(`float-start-state platform=${process.platform} project=${String(state !== null && state.projectRoot) } tabs=${state !== null && Array.isArray(state.tabs) ? state.tabs.length : 'none'} active=${state !== null && typeof state.activePath === 'string' ? state.activePath : 'none'} ui=${state !== null && state.ui !== null && typeof state.ui === 'object' ? JSON.stringify(state.ui) : 'none'} session=${state !== null && typeof state.sessionId === 'string' ? state.sessionId : 'none'}`)

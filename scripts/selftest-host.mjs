@@ -16,7 +16,7 @@ import * as code from '../host/code.js'
 import * as fs from '../host/fs.js'
 import * as git from '../host/git.js'
 import * as project from '../host/project.js'
-import { ProjectRegistry } from '../host/context.js'
+import { ProjectRegistry, authenticatedUrlOf, requestRejection } from '../host/context.js'
 import * as ssh from '../host/ssh.js'
 import * as terminal from '../host/terminal.js'
 
@@ -532,6 +532,59 @@ try {
   project.register(wsRouterUnavailable, { ctx: {}, projects: new ProjectRegistry() })
   const wsNone = await wsRouterUnavailable.methods.get('workspaces.list')({})
   check('workspaces.list unavailable fallback', wsNone.available === false && wsNone.workspaces.length === 0)
+
+  /* DSH 0.3：批量标题返回有序 SessionTitleObservationResult[]；0.2.2 返回按 id 映射的旧形态。 */
+  const titleRouter = makeRouter()
+  const titleCtx = {
+    get(name) {
+      if (name === 'workspaceController') {
+        return {
+          async *follow() {
+            yield { type: 'baseline', value: { items: [{ workspaceId: 'ws-1', path: '/tmp/project-a', title: 'Project A', sessionIds: ['s1', 's2', 's3', 's4'] }], archivedSessionIds: [] } }
+          },
+        }
+      }
+      if (name === 'sessionQuery') {
+        return {
+          async listSessions() {
+            return [
+              { id: 's1', header: { id: 's1', createdAt: 1000 } },
+              { id: 's2', header: { id: 's2', createdAt: 2000 } },
+              { id: 's4', header: { id: 's4', origin: 'subagent', parentSession: 's1', createdAt: 4000 } },
+            ]
+          },
+          async readTitleSnapshots(ids) {
+            return ids.map((id) => ({ sessionId: id, status: 'fulfilled', value: { session: { id }, ...(id === 's1' ? { title: { title: 'Grafana 搭建', updatedAt: 1500 } } : id === 's2' ? { title: { title: '第二个会话', updatedAt: 1200 } } : {}) } }))
+          },
+        }
+      }
+      return undefined
+    },
+  }
+  project.register(titleRouter, { ctx: titleCtx, projects: new ProjectRegistry() })
+  const titleResult = await titleRouter.methods.get('workspaces.sessions')({ path: '/tmp/project-a' })
+  const titleByName = Object.fromEntries(titleResult.sessions.map((item) => [item.id, item]))
+  check('0.3 title snapshots: extracts nested title and updatedAt', titleByName.s1?.title === 'Grafana 搭建' && titleByName.s1?.updatedAt === 1500, JSON.stringify(titleResult))
+  check('0.3 title snapshots: blank omitted and subagent excluded', titleByName.s3 === undefined && titleByName.s2?.title === '第二个会话' && titleByName.s4 === undefined, JSON.stringify(titleResult.sessions))
+  /* 新版连接服务：没有 requestRejection，使用 admit() 或 WebServer 已传入的 peer。 */
+  const allowed = requestRejection({}, { admit: () => ({ peer: { id: 'peer-1' } }) }, undefined)
+  const denied = requestRejection({}, { admit: () => ({ rejection: 403 }) }, undefined)
+  check('0.3 connection.admit peer allowed', allowed === undefined)
+  check('0.3 connection.admit rejection propagated', denied === 403)
+  check('0.3 WebServer-admitted peer passes without connection lookup', requestRejection({}, undefined, { id: 'peer-2' }) === undefined && requestRejection({}, undefined, undefined) === 503)
+  check('0.2.2 requestRejection still used', requestRejection({}, { requestRejection: () => 401 }, undefined) === 401)
+  /* 0.3 悬浮层登录 URL：connection 不再有 authenticatedUrl，改从 entry-url 事件收集带 token 的入口。 */
+  const fakeWebServer = { name: 'webserver' }
+  const fakeCtx = {
+    get(name) { return name === 'webServer' ? fakeWebServer : name === 'connection' ? {} : undefined },
+    emit(owner, event, base, entries) {
+      check('entry-url dispatched on webServer subject', owner === fakeWebServer && event === 'webserver/entry-url' && base === 'http://127.0.0.1:8080/')
+      entries.push({ label: 'other', url: 'http://127.0.0.1:8080/some-path', open: false }, { label: 'dsh web', url: 'http://127.0.0.1:8080/?token=signed', open: true })
+    },
+  }
+  check('0.3 authenticatedUrl reads token entry from webserver/entry-url', authenticatedUrlOf(fakeCtx, 'http://127.0.0.1:8080/') === 'http://127.0.0.1:8080/?token=signed')
+  const legacyCtx = { get(name) { return name === 'connection' ? { authenticatedUrl: (base) => base + '?token=legacy' } : undefined } }
+  check('0.2.2 authenticatedUrl still preferred', authenticatedUrlOf(legacyCtx, 'http://127.0.0.1:8080/') === 'http://127.0.0.1:8080/?token=legacy')
 
   console.log('float 平台分支纯函数')
   const binRoot = '/plugin/desktop/float/bin'

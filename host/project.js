@@ -196,14 +196,37 @@ export function register(router, env) {
       let batchResolved = false
       try {
         if (query !== undefined && query !== null && typeof query.readTitleSnapshots === 'function' && membership.length > 0) {
-          const snapshots = await query.readTitleSnapshots(membership, new AbortController().signal)
-          if (snapshots !== null && typeof snapshots === 'object' && Object.keys(snapshots).length > 0) {
+          const result = await query.readTitleSnapshots(membership, new AbortController().signal)
+          /* DSH 0.3 批量接口返回按输入顺序排列的 SessionTitleObservationResult[]：
+           * { sessionId, status:'fulfilled', value:{ session, title?, ... } } | { sessionId, status:'rejected', reason }。
+           * 旧版返回 Record<sessionId, snapshot> 或 Map；这里两种形态都接受。 */
+          if (Array.isArray(result) && result.length > 0) {
+            batchResolved = true
+            const byId = new Map()
+            for (const item of result) {
+              if (item === null || item === undefined) continue
+              if (item.status === 'rejected') continue
+              const value = item.status === 'fulfilled' && item.value !== null && typeof item.value === 'object' ? item.value : item
+              const id = typeof value.sessionId === 'string' ? value.sessionId : typeof item.sessionId === 'string' ? item.sessionId : typeof value.session?.id === 'string' ? value.session.id : ''
+              if (id !== '') byId.set(id, value)
+            }
+            for (const id of membership) {
+              const observation = byId.get(id)
+              if (observation === undefined) continue
+              titleKnown.add(id)
+              const title = observation.title !== null && typeof observation.title === 'object' ? observation.title.title : observation.title
+              if (typeof title === 'string') titleById.set(id, title)
+              const updatedAt = typeof observation.updatedAt === 'number' ? observation.updatedAt : observation.title !== null && typeof observation.title === 'object' && typeof observation.title.updatedAt === 'number' ? observation.title.updatedAt : undefined
+              if (typeof updatedAt === 'number') updatedAtById.set(id, updatedAt)
+            }
+          } else if (result !== null && typeof result === 'object' && (Array.isArray(result) ? result.length : Object.keys(result).length) > 0) {
             batchResolved = true
             for (const id of membership) {
-              const snapshot = snapshots[id] ?? snapshots.get?.(id)
+              const snapshot = result[id] ?? result.get?.(id)
               if (snapshot === null || snapshot === undefined) continue
               titleKnown.add(id)
-              if (typeof snapshot.title === 'string') titleById.set(id, snapshot.title)
+              const title = snapshot.title !== null && typeof snapshot.title === 'object' ? snapshot.title.title : snapshot.title
+              if (typeof title === 'string') titleById.set(id, title)
               if (typeof snapshot.updatedAt === 'number') updatedAtById.set(id, snapshot.updatedAt)
             }
           }
@@ -217,8 +240,10 @@ export function register(router, env) {
             const snapshot = await query.readTitle(id, new AbortController().signal)
             if (snapshot === null || snapshot === undefined) continue
             titleKnown.add(id)
-            if (typeof snapshot.title === 'string') titleById.set(id, snapshot.title)
-            if (typeof snapshot.updatedAt === 'number') updatedAtById.set(id, snapshot.updatedAt)
+            const title = snapshot.title !== null && typeof snapshot.title === 'object' ? snapshot.title.title : snapshot.title
+            if (typeof title === 'string') titleById.set(id, title)
+            const updatedAt = typeof snapshot.updatedAt === 'number' ? snapshot.updatedAt : snapshot.title !== null && typeof snapshot.title === 'object' && typeof snapshot.title.updatedAt === 'number' ? snapshot.title.updatedAt : undefined
+            if (typeof updatedAt === 'number') updatedAtById.set(id, updatedAt)
           } catch (error) {
             titleError = titleError === '' ? (error instanceof Error ? error.message : String(error)) : titleError
           }
