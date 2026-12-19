@@ -1403,44 +1403,6 @@ html[data-gufa-ide] div[data-dsh-pet-root] *{pointer-events:auto}
 .gufa-backdrop-portrait[data-leaving]{transition:opacity 520ms ease}
 .gufa-strength{display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:7px;border:1px solid var(--gufa-border);
   background:var(--gufa-layer2);color:var(--gufa-text-dim);-webkit-app-region:no-drag;flex:0 0 auto}
-/* IDE 模式下：官方 MenuSurface/Menu 弹层通过 portal 挂到 body 且自身没有 z-index，
-   会被全屏覆盖层（shell.overlay 的层叠上下文）盖住——表现为弹窗被聊天框/覆盖层遮挡。
-   给这些语义节点一个高于覆盖层的层级（覆盖层 z-index 20、浮动会话 2147483040）。 */
-html[data-gufa-usage] .gufa-sidepanel .gufa-panel-body{padding-bottom:calc(var(--gufa-usage-height, 0px) + 4px)}
-[data-gufa-usage-dock="1"]{pointer-events:auto!important}
-/* 停靠的侧栏 footer 里隐藏我们自己的「返回经典模式」按钮，避免与标题栏重复 */
-[data-gufa-foot-dock="1"] .gufa-footer-action{display:none!important}
-[data-gufa-foot-dock="1"]{padding:0 2px!important}
-html[data-gufa-ide] [data-menu-material],
-html[data-gufa-ide] [data-menu-backing],
-html[data-gufa-ide] [role="menu"],
-html[data-gufa-ide] [role="listbox"],
-html[data-gufa-ide] [role="tooltip"],
-html[data-gufa-ide] [role="dialog"] {
-  z-index: 2147483060 !important;
-}
-.gufa-kbd{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:22px;padding:0 7px;border-radius:6px;
-  border:0.5px solid var(--gufa-border-strong);background:var(--gufa-solid-layer, rgba(255,255,255,0.06));
-  color:var(--gufa-solid-text, var(--dsw-alias-label-primary));font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.gufa-shortcuts-dialog{width:min(540px,94vw)}
-.gufa-shortcuts-dialog .gufa-modal-body{max-height:min(60vh,520px);overflow:auto;padding:6px 14px}
-.gufa-session-backdrop{position:absolute;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;
-  background:color-mix(in srgb, #000 42%, transparent)}
-.gufa-session-dialog{width:min(520px,92vw);color:var(--gufa-solid-text, var(--dsw-alias-label-primary));
-  background:linear-gradient(160deg, var(--gufa-solid-layer2, var(--dsw-alias-bg-layer-2)) 0%, var(--gufa-solid-layer, var(--dsw-alias-bg-layer-1)) 100%)}
-.gufa-session-dialog .gufa-modal-body{max-height:min(52vh,460px);overflow:auto;gap:4px;padding:10px 12px}
-.gufa-session-row{display:flex;align-items:center;gap:8px;width:100%;min-width:0;height:34px;padding:0 10px;border:0;border-radius:8px;
-  background:transparent;color:inherit;cursor:pointer;font-size:12.5px;text-align:left;white-space:nowrap;flex:0 0 auto}
-.gufa-session-row:hover{background:color-mix(in srgb, var(--gufa-solid-text, #888) 9%, transparent)}
-.gufa-session-row[data-current]{background:color-mix(in srgb, var(--gufa-accent) 16%, transparent)}
-.gufa-session-group{display:flex;flex-direction:column;padding:2px 4px}
-.gufa-session-group-head{display:flex;align-items:center;gap:6px;width:100%;padding:6px 8px;border:0;border-radius:7px;
-  background:transparent;color:var(--gufa-text-dim);cursor:pointer;font:inherit;font-size:11.5px;text-align:left}
-.gufa-session-group-head:hover{background:var(--gufa-hover)}
-.gufa-session-group-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--gufa-text);font-weight:600}
-.gufa-session-group-count{font-size:10.5px;opacity:.6;font-variant-numeric:tabular-nums}
-.gufa-session-group[data-current] .gufa-session-group-head{color:var(--gufa-text)}
-.gufa-session-group .gufa-session-row{margin-left:10px}
 /* 官方同款 body 级 portal 容器（弹窗渲染到这里，天然在停靠会话之上） */
 /* 层级契约（见 docs/KNOWN-PITFALLS.md）：
    1 = 古法覆盖层；2147483040 = 右侧停靠会话；2147483060 = 官方 DSH 菜单/弹窗；
@@ -1514,13 +1476,16 @@ html[data-gufa-usage] .gufa-sidepanel .gufa-panel-body{padding-bottom:calc(var(-
 [data-gufa-foot-dock="1"] .gufa-footer-action{display:none!important}
 [data-gufa-foot-dock="1"]{padding:0 2px!important}
 html[data-gufa-ide] [data-menu-material],
-html[data-gufa-ide] [data-menu-backing],
 html[data-gufa-ide] [role="menu"],
 html[data-gufa-ide] [role="listbox"],
 html[data-gufa-ide] [role="tooltip"],
 html[data-gufa-ide] [role="dialog"] {
   z-index: 2147483060 !important;
 }
+/* macOS 的菜单垫底块（不透明、用 CSS anchor 贴合菜单矩形、pointer-events:none）必须留在菜单之下：
+   它由 MenuSurface 在 layout effect 里追加到 body 末尾，一旦和 [data-menu-material] 同级，
+   同层级按文档顺序后画 → 会整块盖住菜单内容（表现为古法模式下模型下拉一片空白、选不了模型）。 */
+html[data-gufa-ide] [data-menu-backing]{z-index:-1!important}
 .gufa-kbd{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:22px;padding:0 7px;border-radius:6px;
   border:0.5px solid var(--gufa-border-strong);background:var(--gufa-solid-layer, rgba(255,255,255,0.06));
   color:var(--gufa-solid-text, var(--dsw-alias-label-primary));font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1543,137 +1508,10 @@ html[data-gufa-ide] [role="dialog"] {
 .gufa-session-group-count{font-size:10.5px;opacity:.6;font-variant-numeric:tabular-nums}
 .gufa-session-group[data-current] .gufa-session-group-head{color:var(--gufa-text)}
 .gufa-session-group .gufa-session-row{margin-left:10px}
-.gufa-session-workspace-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--gufa-border);background:var(--gufa-layer2);
-  color:var(--gufa-text-dim);border-radius:7px;padding:2px 8px;font:inherit;font-size:11.5px;cursor:pointer;max-width:260px}
-.gufa-session-workspace-btn:hover{background:var(--gufa-hover);color:var(--gufa-text)}
-.gufa-session-workspace-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gufa-session-workspace-picker{display:flex;flex-direction:column;gap:2px;padding:6px 10px;max-height:220px;overflow:auto;
-  border-top:1px solid var(--gufa-border);border-bottom:1px solid var(--gufa-border);background:var(--gufa-layer)}
-.gufa-session-workspace-option{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:7px;
-  background:transparent;color:var(--gufa-text);font:inherit;font-size:12px;cursor:pointer;text-align:left}
-.gufa-session-workspace-option:hover{background:var(--gufa-hover)}
-.gufa-session-workspace-option[data-current]{background:var(--gufa-active)}
-.gufa-session-workspace-option-title{flex:0 0 auto;font-weight:550}
-.gufa-session-workspace-option-path{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  color:var(--gufa-text-dim);font-size:10.5px;text-align:right}
-.gufa-session-workspace{font-size:11px;color:var(--gufa-text-dim);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gufa-session-row-title{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}
-.gufa-session-row-when{flex:0 0 auto;font-size:10.5px;color:var(--gufa-solid-text-dim, var(--dsw-alias-label-secondary));font-variant-numeric:tabular-nums}
 .gufa-strength-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:11px;height:11px;border-radius:50%;
   background:var(--gufa-accent);border:2px solid var(--gufa-layer);box-shadow:0 1px 3px color-mix(in srgb, #000 30%, transparent);cursor:grab}
-/* IDE 模式下：官方 MenuSurface/Menu 弹层通过 portal 挂到 body 且自身没有 z-index，
-   会被全屏覆盖层（shell.overlay 的层叠上下文）盖住——表现为弹窗被聊天框/覆盖层遮挡。
-   给这些语义节点一个高于覆盖层的层级（覆盖层 z-index 20、浮动会话 2147483040）。 */
-html[data-gufa-usage] .gufa-sidepanel .gufa-panel-body{padding-bottom:calc(var(--gufa-usage-height, 0px) + 4px)}
-[data-gufa-usage-dock="1"]{pointer-events:auto!important}
-/* 停靠的侧栏 footer 里隐藏我们自己的「返回经典模式」按钮，避免与标题栏重复 */
-[data-gufa-foot-dock="1"] .gufa-footer-action{display:none!important}
-[data-gufa-foot-dock="1"]{padding:0 2px!important}
-html[data-gufa-ide] [data-menu-material],
-html[data-gufa-ide] [data-menu-backing],
-html[data-gufa-ide] [role="menu"],
-html[data-gufa-ide] [role="listbox"],
-html[data-gufa-ide] [role="tooltip"],
-html[data-gufa-ide] [role="dialog"] {
-  z-index: 2147483060 !important;
-}
-.gufa-kbd{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:22px;padding:0 7px;border-radius:6px;
-  border:0.5px solid var(--gufa-border-strong);background:var(--gufa-solid-layer, rgba(255,255,255,0.06));
-  color:var(--gufa-solid-text, var(--dsw-alias-label-primary));font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.gufa-shortcuts-dialog{width:min(540px,94vw)}
-.gufa-shortcuts-dialog .gufa-modal-body{max-height:min(60vh,520px);overflow:auto;padding:6px 14px}
-.gufa-session-backdrop{position:absolute;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;
-  background:color-mix(in srgb, #000 42%, transparent)}
-.gufa-session-dialog{width:min(520px,92vw);color:var(--gufa-solid-text, var(--dsw-alias-label-primary));
-  background:linear-gradient(160deg, var(--gufa-solid-layer2, var(--dsw-alias-bg-layer-2)) 0%, var(--gufa-solid-layer, var(--dsw-alias-bg-layer-1)) 100%)}
-.gufa-session-dialog .gufa-modal-body{max-height:min(52vh,460px);overflow:auto;gap:4px;padding:10px 12px}
-.gufa-session-row{display:flex;align-items:center;gap:8px;width:100%;min-width:0;height:34px;padding:0 10px;border:0;border-radius:8px;
-  background:transparent;color:inherit;cursor:pointer;font-size:12.5px;text-align:left;white-space:nowrap;flex:0 0 auto}
-.gufa-session-row:hover{background:color-mix(in srgb, var(--gufa-solid-text, #888) 9%, transparent)}
-.gufa-session-row[data-current]{background:color-mix(in srgb, var(--gufa-accent) 16%, transparent)}
-.gufa-session-group{display:flex;flex-direction:column;padding:2px 4px}
-.gufa-session-group-head{display:flex;align-items:center;gap:6px;width:100%;padding:6px 8px;border:0;border-radius:7px;
-  background:transparent;color:var(--gufa-text-dim);cursor:pointer;font:inherit;font-size:11.5px;text-align:left}
-.gufa-session-group-head:hover{background:var(--gufa-hover)}
-.gufa-session-group-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--gufa-text);font-weight:600}
-.gufa-session-group-count{font-size:10.5px;opacity:.6;font-variant-numeric:tabular-nums}
-.gufa-session-group[data-current] .gufa-session-group-head{color:var(--gufa-text)}
-.gufa-session-group .gufa-session-row{margin-left:10px}
-.gufa-session-workspace-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--gufa-border);background:var(--gufa-layer2);
-  color:var(--gufa-text-dim);border-radius:7px;padding:2px 8px;font:inherit;font-size:11.5px;cursor:pointer;max-width:260px}
-.gufa-session-workspace-btn:hover{background:var(--gufa-hover);color:var(--gufa-text)}
-.gufa-session-workspace-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gufa-session-workspace-picker{display:flex;flex-direction:column;gap:2px;padding:6px 10px;max-height:220px;overflow:auto;
-  border-top:1px solid var(--gufa-border);border-bottom:1px solid var(--gufa-border);background:var(--gufa-layer)}
-.gufa-session-workspace-option{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:7px;
-  background:transparent;color:var(--gufa-text);font:inherit;font-size:12px;cursor:pointer;text-align:left}
-.gufa-session-workspace-option:hover{background:var(--gufa-hover)}
-.gufa-session-workspace-option[data-current]{background:var(--gufa-active)}
-.gufa-session-workspace-option-title{flex:0 0 auto;font-weight:550}
-.gufa-session-workspace-option-path{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  color:var(--gufa-text-dim);font-size:10.5px;text-align:right}
-.gufa-session-workspace{font-size:11px;color:var(--gufa-text-dim);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gufa-session-row-title{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}
-.gufa-session-row-when{flex:0 0 auto;font-size:10.5px;color:var(--gufa-solid-text-dim, var(--dsw-alias-label-secondary));font-variant-numeric:tabular-nums}
 .gufa-strength-range:active::-webkit-slider-thumb{cursor:grabbing}
 .gufa-strength-value{font-size:10.5px;min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
-/* IDE 模式下：官方 MenuSurface/Menu 弹层通过 portal 挂到 body 且自身没有 z-index，
-   会被全屏覆盖层（shell.overlay 的层叠上下文）盖住——表现为弹窗被聊天框/覆盖层遮挡。
-   给这些语义节点一个高于覆盖层的层级（覆盖层 z-index 20、浮动会话 2147483040）。 */
-html[data-gufa-usage] .gufa-sidepanel .gufa-panel-body{padding-bottom:calc(var(--gufa-usage-height, 0px) + 4px)}
-[data-gufa-usage-dock="1"]{pointer-events:auto!important}
-/* 停靠的侧栏 footer 里隐藏我们自己的「返回经典模式」按钮，避免与标题栏重复 */
-[data-gufa-foot-dock="1"] .gufa-footer-action{display:none!important}
-[data-gufa-foot-dock="1"]{padding:0 2px!important}
-html[data-gufa-ide] [data-menu-material],
-html[data-gufa-ide] [data-menu-backing],
-html[data-gufa-ide] [role="menu"],
-html[data-gufa-ide] [role="listbox"],
-html[data-gufa-ide] [role="tooltip"],
-html[data-gufa-ide] [role="dialog"] {
-  z-index: 2147483060 !important;
-}
-.gufa-kbd{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:22px;padding:0 7px;border-radius:6px;
-  border:0.5px solid var(--gufa-border-strong);background:var(--gufa-solid-layer, rgba(255,255,255,0.06));
-  color:var(--gufa-solid-text, var(--dsw-alias-label-primary));font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.gufa-shortcuts-dialog{width:min(540px,94vw)}
-.gufa-shortcuts-dialog .gufa-modal-body{max-height:min(60vh,520px);overflow:auto;padding:6px 14px}
-.gufa-session-backdrop{position:absolute;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;
-  background:color-mix(in srgb, #000 42%, transparent)}
-.gufa-session-dialog{width:min(520px,92vw);color:var(--gufa-solid-text, var(--dsw-alias-label-primary));
-  background:linear-gradient(160deg, var(--gufa-solid-layer2, var(--dsw-alias-bg-layer-2)) 0%, var(--gufa-solid-layer, var(--dsw-alias-bg-layer-1)) 100%)}
-.gufa-session-dialog .gufa-modal-body{max-height:min(52vh,460px);overflow:auto;gap:4px;padding:10px 12px}
-.gufa-session-row{display:flex;align-items:center;gap:8px;width:100%;min-width:0;height:34px;padding:0 10px;border:0;border-radius:8px;
-  background:transparent;color:inherit;cursor:pointer;font-size:12.5px;text-align:left;white-space:nowrap;flex:0 0 auto}
-.gufa-session-row:hover{background:color-mix(in srgb, var(--gufa-solid-text, #888) 9%, transparent)}
-.gufa-session-row[data-current]{background:color-mix(in srgb, var(--gufa-accent) 16%, transparent)}
-.gufa-session-group{display:flex;flex-direction:column;padding:2px 4px}
-.gufa-session-group-head{display:flex;align-items:center;gap:6px;width:100%;padding:6px 8px;border:0;border-radius:7px;
-  background:transparent;color:var(--gufa-text-dim);cursor:pointer;font:inherit;font-size:11.5px;text-align:left}
-.gufa-session-group-head:hover{background:var(--gufa-hover)}
-.gufa-session-group-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--gufa-text);font-weight:600}
-.gufa-session-group-count{font-size:10.5px;opacity:.6;font-variant-numeric:tabular-nums}
-.gufa-session-group[data-current] .gufa-session-group-head{color:var(--gufa-text)}
-.gufa-session-group .gufa-session-row{margin-left:10px}
-.gufa-session-workspace-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--gufa-border);background:var(--gufa-layer2);
-  color:var(--gufa-text-dim);border-radius:7px;padding:2px 8px;font:inherit;font-size:11.5px;cursor:pointer;max-width:260px}
-.gufa-session-workspace-btn:hover{background:var(--gufa-hover);color:var(--gufa-text)}
-.gufa-session-workspace-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gufa-session-workspace-picker{display:flex;flex-direction:column;gap:2px;padding:6px 10px;max-height:220px;overflow:auto;
-  border-top:1px solid var(--gufa-border);border-bottom:1px solid var(--gufa-border);background:var(--gufa-layer)}
-.gufa-session-workspace-option{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:7px;
-  background:transparent;color:var(--gufa-text);font:inherit;font-size:12px;cursor:pointer;text-align:left}
-.gufa-session-workspace-option:hover{background:var(--gufa-hover)}
-.gufa-session-workspace-option[data-current]{background:var(--gufa-active)}
-.gufa-session-workspace-option-title{flex:0 0 auto;font-weight:550}
-.gufa-session-workspace-option-path{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  color:var(--gufa-text-dim);font-size:10.5px;text-align:right}
-.gufa-session-workspace{font-size:11px;color:var(--gufa-text-dim);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gufa-session-row-title{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}
-.gufa-session-row-when{flex:0 0 auto;font-size:10.5px;color:var(--gufa-solid-text-dim, var(--dsw-alias-label-secondary));font-variant-numeric:tabular-nums}
-.gufa-strength-range
-  -webkit-mask-image:linear-gradient(90deg, transparent 0%, rgba(0,0,0,.12) 6%, rgba(0,0,0,.55) 16%, #000 34%, #000 100%);
-  mask-image:linear-gradient(90deg, transparent 0%, rgba(0,0,0,.12) 6%, rgba(0,0,0,.55) 16%, #000 34%, #000 100%)}
 .gufa-backdrop-scrim{position:absolute;inset:0;
   background:linear-gradient(90deg, var(--liang-mask-strong, transparent) 0%, var(--liang-mask-soft, transparent) 38%, transparent 66%),
              linear-gradient(var(--liang-mask-base, transparent), var(--liang-mask-base, transparent))}
