@@ -17166,17 +17166,30 @@ G.GufaApp = function GufaApp(props) {
  * 99-main：client 模块装配 —— 注册「古法编程」侧边栏按钮与 main 面板。
  * 这是 build-client.mjs 拼接的最后一个文件，factory 必须在这里返回插件对象。
  */
-/**
- * 把「古法编程」作为一行注入到工作区行的「...」菜单里（第二个位置）。
- * DSH 的 workspace 菜单没有可用的 slot，只能在菜单弹出后克隆原生菜单项注入。
- * 菜单是复用的 portal 容器，打开时不产生 childList 变化，因此用点击/指针事件 + 轮询兜底触发扫描。
- */
+/** 新版 DSH 在打开菜单时传入目标工作区；旧版仅在操作工作区行时查找菜单。 */
 G.installWorkspaceMenuEntry = function installWorkspaceMenuEntry(ctx) {
+  const menus = ctx.get('contextMenus')
+  if (typeof menus?.register === 'function') {
+    return menus.register({
+      id: 'gufa-code.workspace.open', target: 'workspace', order: 200,
+      resolve: ({ workspaceId }) => {
+        if (typeof workspaceId !== 'string' || workspaceId === '') return []
+        return [{
+          id: 'open', label: G.t('panel.label'),
+          run: () => {
+            G.pendingEntryWorkspace = { key: workspaceId }
+            G.enterGufa()
+          },
+        }]
+      },
+    })
+  }
+
   if (typeof document === 'undefined') return () => {}
   let lastWorkspaceKey = ''
-  let observer = null
   let scanTimer = 0
-  let pollTimer = 0
+  let retryTimer = 0
+  let enterTimer = 0
   let diagLogged = false
 
   const log = (message) => {
@@ -17276,9 +17289,10 @@ G.installWorkspaceMenuEntry = function installWorkspaceMenuEntry(ctx) {
     } catch {
       /* ignore */
     }
-    G.pendingEntryWorkspace = typeof workspaceKey === 'string' && workspaceKey !== '' ? { key: workspaceKey } : null
-    window.setTimeout(() => {
+    window.clearTimeout(enterTimer)
+    enterTimer = window.setTimeout(() => {
       try {
+        G.pendingEntryWorkspace = workspaceKey ? { key: workspaceKey } : null
         G.enterGufa()
       } catch (error) {
         console.error('[gufa-code] 从工作区菜单进入失败', error)
@@ -17303,54 +17317,30 @@ G.installWorkspaceMenuEntry = function installWorkspaceMenuEntry(ctx) {
     }
   }
 
-  const scheduleScan = (delayMs) => {
-    if (scanTimer !== 0) return
-    scanTimer = window.setTimeout(() => {
-      scanTimer = 0
-      scan()
-    }, typeof delayMs === 'number' ? delayMs : 50)
+  const cancelScans = () => {
+    window.clearTimeout(scanTimer)
+    window.clearTimeout(retryTimer)
+  }
+  const onWorkspaceTrigger = (event) => {
+    if (event.type === 'keydown') {
+      if (event.repeat || event.isComposing) return
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+    }
+    const row = event.target?.closest?.('[data-row-key^="workspace:"]')
+    if (!row) return
+    lastWorkspaceKey = row.getAttribute('data-row-key').slice('workspace:'.length)
+    // portal 可能延迟挂载或复用；连续事件只保留最后一组定时器。
+    cancelScans()
+    scanTimer = window.setTimeout(scan, 60)
+    retryTimer = window.setTimeout(scan, 220)
   }
 
-  const onPointer = (event) => {
-    scheduleScan(60)
-    scheduleScan(220)
-    try {
-      const target = event.target
-      const row = target !== null && target !== undefined && typeof target.closest === 'function'
-        ? target.closest('[data-row-key^="workspace:"]')
-        : null
-      if (row !== null) lastWorkspaceKey = String(row.getAttribute('data-row-key') ?? '').slice('workspace:'.length)
-    } catch {
-      /* ignore */
-    }
-  }
-
-  removeInjected()
-  document.addEventListener('click', onPointer, true)
-  document.addEventListener('pointerdown', onPointer, true)
-  try {
-    observer = new MutationObserver(() => scheduleScan(60))
-    observer.observe(document.body, { childList: true, subtree: true })
-  } catch {
-    observer = null
-  }
-  pollTimer = window.setInterval(() => {
-    try {
-      if (typeof G.mode?.get === 'function' && G.mode.get() === true) return
-      if (document.querySelector('[role="menu"]') !== null) scan()
-    } catch {
-      /* ignore */
-    }
-  }, 500)
+  const triggers = ['pointerdown', 'click', 'contextmenu', 'keydown']
+  for (const type of triggers) document.addEventListener(type, onWorkspaceTrigger, true)
   return () => {
-    if (pollTimer !== 0) window.clearInterval(pollTimer)
-    pollTimer = 0
-    if (observer !== null) observer.disconnect()
-    observer = null
-    if (scanTimer !== 0) window.clearTimeout(scanTimer)
-    scanTimer = 0
-    document.removeEventListener('click', onPointer, true)
-    document.removeEventListener('pointerdown', onPointer, true)
+    cancelScans()
+    window.clearTimeout(enterTimer)
+    for (const type of triggers) document.removeEventListener(type, onWorkspaceTrigger, true)
     removeInjected()
   }
 }

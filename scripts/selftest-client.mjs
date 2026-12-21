@@ -125,8 +125,17 @@ const localeApi = {
   },
 }
 const effects = []
+let workspaceMenu
+const contextMenus = {
+  register(entry) {
+    check('only one workspace menu registration', workspaceMenu === undefined)
+    workspaceMenu = entry
+    return () => { workspaceMenu = undefined }
+  },
+}
 const ctx = {
   get(name) {
+    if (name === 'contextMenus') return contextMenus
     if (name === 'locale') return localeApi
     if (name === 'slots') return slotApi
     if (name === 'layout') return { selectPanel() {} }
@@ -140,6 +149,7 @@ const ctx = {
   },
   inject(names, callback) {
     const scope = {
+      contextMenus,
       slots: slotApi,
       get: ctx.get,
       effect: ctx.effect,
@@ -176,6 +186,57 @@ const G = windowStub.__GUFA_CODE__?.G
 check('debug handle exposes G', G !== undefined && typeof G === 'object')
 
 check('workspace menu injector exposed', typeof G.installWorkspaceMenuEntry === 'function')
+check('native workspace menu registered', workspaceMenu?.target === 'workspace')
+if (workspaceMenu !== undefined) {
+  const [first] = workspaceMenu.resolve({ workspaceId: 'first' })
+  const [second] = workspaceMenu.resolve({ workspaceId: 'second' })
+  check('workspace menu ignores missing ID', workspaceMenu.resolve({}).length === 0)
+  check('resolving a menu does not enter the IDE', G.pendingEntryWorkspace === null)
+  const enter = G.enterGufa
+  const opened = []
+  G.enterGufa = () => opened.push(G.pendingEntryWorkspace?.key)
+  second.run()
+  first.run()
+  check('menu action captures its own workspace', opened.join(',') === 'second,first')
+  G.enterGufa = enter
+  G.pendingEntryWorkspace = null
+}
+
+// 旧版宿主：非工作区事件不启动扫描；重试有上限，卸载取消未执行的任务。
+{
+  const listeners = new Map()
+  const timers = new Map()
+  const savedTimeout = windowStub.setTimeout
+  let scans = 0
+  let nextId = 0
+  documentStub.addEventListener = (name, fn, capture) => listeners.set(name, { fn, capture })
+  documentStub.removeEventListener = (name, fn, capture) => {
+    const entry = listeners.get(name)
+    if (entry?.fn === fn && entry.capture === capture) listeners.delete(name)
+  }
+  const dispatch = (type, event) => listeners.get(type).fn({ type, ...event })
+  documentStub.body.querySelectorAll = () => { scans++; return [] }
+  windowStub.setTimeout = (fn) => { timers.set(++nextId, fn); return nextId }
+  windowStub.clearTimeout = (id) => timers.delete(id)
+  const dispose = G.installWorkspaceMenuEntry({ get: () => undefined })
+  dispatch('click', { target: { closest: () => null } })
+  check('unrelated click schedules no menu scans', timers.size === 0 && scans === 0)
+  const target = { closest: () => ({ getAttribute: () => 'workspace:abc' }) }
+  dispatch('keydown', { target, key: 'F10' })
+  check('unmodified F10 does not open a menu', timers.size === 0)
+  dispatch('keydown', { target, key: 'F10', shiftKey: true })
+  for (const [id, fn] of [...timers]) { timers.delete(id); fn() }
+  check('legacy keyboard retries are bounded', scans > 0 && scans <= 2 && timers.size === 0)
+  dispatch('contextmenu', { target })
+  check('legacy context menu schedules lookup', timers.size > 0)
+  dispose()
+  check('legacy menu cleans up', timers.size === 0 && listeners.size === 0)
+  delete documentStub.addEventListener
+  delete documentStub.removeEventListener
+  delete documentStub.body.querySelectorAll
+  delete windowStub.clearTimeout
+  windowStub.setTimeout = savedTimeout
+}
 check('GufaApp is a component function', typeof mainPanel.component === 'function')
 
 if (G !== undefined) {
