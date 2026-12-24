@@ -364,12 +364,33 @@ if (windowStub.__GUFA_CODE__?.G?.paletteStore !== undefined) {
   check('skin monaco theme dark generated', darkSkin !== null && darkSkin.data.base === 'vs-dark' && darkSkin.data.colors['editor.background'] === '#1e1c18', JSON.stringify(darkSkin?.data?.colors?.['editor.background']))
   check('skin monaco theme uses accent for cursor/selection', darkSkin.data.colors['editorCursor.foreground'] === '#c19a49' && String(darkSkin.data.colors['editor.selectionBackground']).startsWith('#c19a49'), darkSkin.data.colors['editorCursor.foreground'])
   check('skin monaco theme uses skin foreground', darkSkin.data.colors['editor.foreground'] === '#eceef1')
+  const darkRules = Object.fromEntries(darkSkin.data.rules.map((rule) => [rule.token, rule]))
+  const wantDark = {
+    comment: '#6A9955', keyword: '#569CD6', 'keyword.control': '#C586C0', string: '#CE9178',
+    number: '#B5CEA8', constant: '#569CD6', regexp: '#D16969', type: '#4EC9B0',
+    function: '#DCDCAA', variable: '#9CDCFE', tag: '#569CD6',
+    'attribute.name': '#9CDCFE', 'attribute.value': '#CE9178', delimiter: '#D4D4D4', operator: '#D4D4D4',
+  }
+  check('dark editor uses VS Code Dark Modern-like token colors', Object.entries(wantDark).every(([token, color]) => darkRules[token]?.foreground === color), JSON.stringify(Object.fromEntries(Object.keys(wantDark).map((token) => [token, darkRules[token]?.foreground]))))
+  check('dark editor comments are VS Code green without italic', darkRules.comment?.foreground === '#6A9955' && darkRules.comment?.fontStyle === undefined)
   const lightSkin = internals.skinMonacoTheme({
     bg: 'rgb(248, 248, 244)', text: 'rgb(24, 26, 30)', textDim: 'rgb(92, 98, 106)',
     layer: 'rgb(238, 239, 235)', layer2: 'rgb(224, 224, 218)', accent: 'rgb(181, 43, 36)', isDark: false,
   })
   check('skin monaco theme light generated', lightSkin !== null && lightSkin.data.base === 'vs' && lightSkin.data.colors['editor.background'] === '#f8f8f4')
   check('skin monaco theme rejects empty palette', internals.skinMonacoTheme(null) === null && internals.skinMonacoTheme({}) === null)
+  check('diff theme helper exposed', typeof internals?.diffMonacoTheme === 'function')
+  const darkDiffSkin = internals.diffMonacoTheme({
+    bg: 'rgb(30, 28, 24)', text: 'rgb(236, 238, 241)', textDim: 'rgb(160, 160, 160)',
+    layer: 'rgb(50, 48, 44)', layer2: 'rgb(60, 57, 52)', accent: 'rgb(193, 154, 73)', isDark: true,
+  })
+  const lightDiffSkin = internals.diffMonacoTheme({
+    bg: 'rgb(248, 248, 244)', text: 'rgb(24, 26, 30)', textDim: 'rgb(92, 98, 106)',
+    layer: 'rgb(238, 239, 235)', layer2: 'rgb(224, 224, 218)', accent: 'rgb(181, 43, 36)', isDark: false,
+  })
+  check('diff theme is distinct from the normal editor theme', darkDiffSkin?.name !== darkSkin.name && String(darkDiffSkin?.name).includes('diff-dark') && internals.diffMonacoTheme(null) === null)
+  const darkDiffRules = Object.fromEntries((darkDiffSkin?.data?.rules ?? []).map((rule) => [rule.token, rule.foreground]))
+  check('dark diff lifts only the affected VS Code hues', darkDiffRules.comment === '#82BC6D' && darkDiffRules.keyword === '#6DB8F5' && darkDiffRules['keyword.control'] === '#D094CD' && darkDiffRules.regexp === '#EA8C8C' && darkDiffRules.string === '#CE9178' && darkDiffRules.function === '#DCDCAA' && darkDiffRules.variable === '#9CDCFE', JSON.stringify(darkDiffRules))
 
   /* diff 配色：低饱和、由当前 palette 底色混出的不透明色；注释/语法在色块上仍 >= 4.5:1。 */
   const rgbOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
@@ -387,7 +408,7 @@ if (windowStub.__GUFA_CODE__?.G?.paletteStore !== undefined) {
     'diffEditor.insertedTextBackground', 'diffEditor.removedTextBackground',
     'diffEditorGutter.insertedLineBackground', 'diffEditorGutter.removedLineBackground',
   ]
-  for (const [label, skin] of [['dark', darkSkin], ['light', lightSkin]]) {
+  for (const [label, skin] of [['dark', darkDiffSkin], ['light', lightDiffSkin]]) {
     const colors = skin.data.colors
     check(`${label} diff fills are opaque low-chroma mix colors`, diffBgKeys.every((key) => /^#[0-9a-f]{6}$/i.test(colors[key] ?? '')), JSON.stringify(Object.fromEntries(diffBgKeys.map((key) => [key, colors[key]]))))
     check(`${label} diff row and word fill levels differ`, colors['diffEditor.insertedLineBackground'] !== colors['diffEditor.insertedTextBackground'] && colors['diffEditor.removedLineBackground'] !== colors['diffEditor.removedTextBackground'])

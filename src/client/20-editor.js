@@ -66,10 +66,15 @@
 
   /**
    * 用插件合成出的实色调色板生成 Monaco 主题（跟随滑动变祖档位实时变化）。
+   * 暗色语法色对齐 VS Code Dark+ / Dark Modern；浅色沿用原有可读色板。
+   * diff 的绿/红高亮会和语法色叠加，因此暗色 diff 使用提亮后的同色相色板：
+   * 普通编辑器保持 VS Code 原色，diff 中 comment / keyword / control / regexp
+   * 的较亮变体在最强字符级高亮上仍保持 >= 4.5:1。
    * @param {{bg?:string, text?:string, textDim?:string, layer?:string, layer2?:string, accent?:string, isDark?:boolean}|null} palette
+   * @param {'editor'|'diff'} [surface]
    * @returns {{name:string, data:object}|null}
    */
-  function gufaSkinMonacoTheme(palette) {
+  function gufaSkinMonacoTheme(palette, surface = 'editor') {
     if (palette === null || palette === undefined || typeof palette !== 'object') return null
     const bg = gufaParseRgb(palette.bg)
     const fg = gufaParseRgb(palette.text)
@@ -79,9 +84,20 @@
     const layer2 = gufaParseRgb(palette.layer2) ?? layer
     const accent = gufaParseRgb(palette.accent) ?? fg
     const dark = palette.isDark !== false
-    /* 语法 token：浅色正交暗一档，保证落在 diff 色块上仍约有 4.5:1 对比度；
-     * 暗色保留原色相，只把注释/运算符的灰色提亮，避免红绿底上发灰看不清。 */
-    const neutral = dark ? '#a0a7b2' : '#565d67'
+    const diffSurface = surface === 'diff'
+    const editorDark = {
+      comment: '#6A9955', keyword: '#569CD6', control: '#C586C0', string: '#CE9178',
+      number: '#B5CEA8', constant: '#569CD6', regexp: '#D16969', type: '#4EC9B0',
+      function: '#DCDCAA', variable: '#9CDCFE', tag: '#569CD6', attributeName: '#9CDCFE', attributeValue: '#CE9178',
+    }
+    const diffDark = { ...editorDark, comment: '#82BC6D', keyword: '#6DB8F5', constant: '#6DB8F5', control: '#D094CD', regexp: '#EA8C8C', tag: '#6DB8F5' }
+    const light = {
+      comment: '#565d67', keyword: '#7b3fb5', control: '#7b3fb5', string: '#196b2e',
+      number: '#855000', constant: '#855000', regexp: '#006274', type: '#765300',
+      function: '#1f5aa3', variable: null, tag: '#a02a2a', attributeName: '#765300', attributeValue: '#196b2e',
+    }
+    const tokens = dark ? (diffSurface ? diffDark : editorDark) : light
+    const neutral = dark ? '#D4D4D4' : '#565d67'
     const addedTint = dark ? [63, 185, 80] : [45, 164, 78]
     const removedTint = dark ? [248, 81, 73] : [207, 34, 46]
     const diffAddedLine = gufaHex(gufaMixRgb(bg, addedTint, 0.12))
@@ -94,24 +110,24 @@
     const diffRemovedBorder = gufaHex(gufaMixRgb(bg, removedTint, dark ? 0.38 : 0.32))
     const diffDiagonal = gufaHex(gufaMixRgb(bg, fg, dark ? 0.10 : 0.06))
     gufaSkinThemeVersion += 1
-    const name = `gufa-skin-${dark ? 'dark' : 'light'}-${gufaSkinThemeVersion}`
+    const name = `gufa-skin-${diffSurface ? 'diff-' : ''}${dark ? 'dark' : 'light'}-${gufaSkinThemeVersion}`
     const rules = [
       { token: '', foreground: gufaHex(fg) },
-      { token: 'comment', foreground: neutral, fontStyle: 'italic' },
-      { token: 'keyword', foreground: dark ? '#c792ea' : '#7b3fb5' },
-      { token: 'keyword.control', foreground: dark ? '#c792ea' : '#7b3fb5' },
-      { token: 'string', foreground: dark ? '#a3d18b' : '#196b2e' },
-      { token: 'number', foreground: dark ? '#dfae7a' : '#855000' },
-      { token: 'constant', foreground: dark ? '#dfae7a' : '#855000' },
-      { token: 'regexp', foreground: dark ? '#7fc8d6' : '#006274' },
-      { token: 'type', foreground: dark ? '#e6c179' : '#765300' },
-      { token: 'type.identifier', foreground: dark ? '#e6c179' : '#765300' },
-      { token: 'function', foreground: dark ? '#82c0f0' : '#1f5aa3' },
-      { token: 'variable', foreground: gufaHex(fg) },
-      { token: 'variable.predefined', foreground: dark ? '#82c0f0' : '#1f5aa3' },
-      { token: 'tag', foreground: dark ? '#e58f8f' : '#a02a2a' },
-      { token: 'attribute.name', foreground: dark ? '#e6c179' : '#765300' },
-      { token: 'attribute.value', foreground: dark ? '#a3d18b' : '#196b2e' },
+      { token: 'comment', foreground: tokens.comment },
+      { token: 'keyword', foreground: tokens.keyword },
+      { token: 'keyword.control', foreground: tokens.control },
+      { token: 'string', foreground: tokens.string },
+      { token: 'number', foreground: tokens.number },
+      { token: 'constant', foreground: tokens.constant },
+      { token: 'regexp', foreground: tokens.regexp },
+      { token: 'type', foreground: tokens.type },
+      { token: 'type.identifier', foreground: tokens.type },
+      { token: 'function', foreground: tokens.function },
+      { token: 'variable', foreground: tokens.variable ?? gufaHex(fg) },
+      { token: 'variable.predefined', foreground: tokens.keyword },
+      { token: 'tag', foreground: tokens.tag },
+      { token: 'attribute.name', foreground: tokens.attributeName },
+      { token: 'attribute.value', foreground: tokens.attributeValue },
       { token: 'delimiter', foreground: neutral },
       { token: 'operator', foreground: neutral },
     ]
@@ -176,6 +192,11 @@
       },
     }
     return { name, data }
+  }
+
+  /** diff 专用主题：编辑器保持 VS Code 原色，diff 高亮底色上使用提亮的可读色板。 */
+  function gufaDiffMonacoTheme(palette) {
+    return gufaSkinMonacoTheme(palette, 'diff')
   }
 
   /** 已就绪的 monaco 实例：其他插件可能先加载过（AMD 模块与 window.monaco 是页面级全局）。 */
@@ -1943,7 +1964,7 @@ const GUFA_LINT_ENABLED = true
       disposeDiff()
       let skin = null
       try {
-        skin = gufaSkinMonacoTheme(palette)
+        skin = gufaDiffMonacoTheme(palette)
         if (skin !== null) monaco.editor.defineTheme(skin.name, skin.data)
       } catch {
         skin = null
@@ -2354,6 +2375,7 @@ const GUFA_LINT_ENABLED = true
     editorOptions: gufaEditorOptions,
     monacoTheme: gufaMonacoTheme,
     skinMonacoTheme: gufaSkinMonacoTheme,
+    diffMonacoTheme: gufaDiffMonacoTheme,
     workerScript: gufaWorkerScript,
     resolveLanguage: gufaResolveLanguage,
     loadMonaco: gufaLoadMonaco,
