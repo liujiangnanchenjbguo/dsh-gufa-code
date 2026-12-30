@@ -40,7 +40,6 @@
     "desktop"
   ],
   "dependencies": {
-    "eslint": "^8.57.1",
     "pyright": "^1.1.414",
     "typescript": "^5.9.3",
     "ws": "^8.22.0"
@@ -75,5 +74,8 @@
     "build:client": "node scripts/build-client.mjs",
     "build:float:macos": "./scripts/build-float-macos.sh",
     "build:float:linux": "./scripts/build-float-linux.sh"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.1"
   }
 }

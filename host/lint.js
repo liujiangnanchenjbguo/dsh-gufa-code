@@ -11,7 +11,6 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-import { ESLint } from 'eslint'
 import ts from 'typescript'
 
 import { ApiError, badRequest } from './context.js'
@@ -239,14 +238,31 @@ function fallbackEslintConfig() {
   }
 }
 
-/** 优先用项目自己的 eslint（支持 eslint.config.js / 自定义规则），否则用插件内置 ESLint。 */
+let optionalEslintCtor
+let optionalEslintLoaded = false
+
+/** 按需加载环境中的 eslint（不作为插件运行时强制依赖，避免 eslint@8 → uri-js → punycode 触发 DSH Desktop generation 校验失败）。 */
+async function loadOptionalEslint() {
+  if (optionalEslintLoaded) return optionalEslintCtor
+  optionalEslintLoaded = true
+  try {
+    const mod = await import('eslint')
+    optionalEslintCtor = typeof mod?.ESLint === 'function' ? mod.ESLint : null
+  } catch {
+    optionalEslintCtor = null
+  }
+  return optionalEslintCtor
+}
+
+/** 优先用项目自己的 eslint（支持 eslint.config.js / .eslintrc / 自定义规则），否则尝试可选 eslint，均不可用时返回 null 由 tsc 兜底。 */
 async function getEslint(root) {
   const signature = configSignature(root)
   const cached = eslintCache.get(root)
   if (cached !== undefined && cached.signature === signature) return cached.instance
   let instance = null
   const flatConfig = FLAT_CONFIG_FILES.find((name) => existsSync(join(root, name)))
-  if (flatConfig !== undefined) {
+  const legacy = hasLegacyRegexConfig(root)
+  if (flatConfig !== undefined || legacy) {
     try {
       const projectRequire = createRequire(join(root, 'package.json'))
       const projectModule = projectRequire('eslint')
@@ -259,17 +275,19 @@ async function getEslint(root) {
     }
   }
   if (instance === null) {
-    try {
-      const legacy = hasLegacyRegexConfig(root) || flatConfig !== undefined
-      instance = new ESLint({
-        cwd: root,
-        useEslintrc: true,
-        errorOnUnmatchedPattern: false,
-        resolvePluginsRelativeTo: root,
-        ...(legacy ? {} : { overrideConfig: fallbackEslintConfig() }),
-      })
-    } catch {
-      instance = null
+    const OptionalESLint = await loadOptionalEslint()
+    if (OptionalESLint !== null) {
+      try {
+        instance = new OptionalESLint({
+          cwd: root,
+          useEslintrc: true,
+          errorOnUnmatchedPattern: false,
+          resolvePluginsRelativeTo: root,
+          ...(legacy || flatConfig !== undefined ? {} : { overrideConfig: fallbackEslintConfig() }),
+        })
+      } catch {
+        instance = null
+      }
     }
   }
   eslintCache.set(root, { signature, instance })

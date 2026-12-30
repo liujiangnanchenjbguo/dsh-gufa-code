@@ -5,7 +5,7 @@
  * 用法：node scripts/selftest-host.mjs
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -172,6 +172,11 @@ try {
   check('lint respects project eslint globals', lintConfigured.diagnostics.length === 0, JSON.stringify(lintConfigured.diagnostics))
   await call(router, 'fs.delete', { root, path: '.eslintrc.json' }).catch(() => {})
   await call(router, 'fs.delete', { root, path: 'src/lint-sample.js' }).catch(() => {})
+
+  const pkgJson = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'))
+  check('eslint is not in runtime dependencies (issue #19 punycode closure)', !Object.prototype.hasOwnProperty.call(pkgJson.dependencies ?? {}, 'eslint'), JSON.stringify(pkgJson.dependencies))
+  const lintSrc = readFileSync(join(process.cwd(), 'host/lint.js'), 'utf8')
+  check('host/lint.js does not statically import eslint', !/^\s*import\b[^\n]*['"]eslint['"]/m.test(lintSrc), 'found static eslint import')
 
   console.log('code.tsDefinition')
   await call(router, 'fs.create', { root, path: 'src/tsdef-sample.js', kind: 'file' })
